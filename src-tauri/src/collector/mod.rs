@@ -30,8 +30,8 @@ pub enum CollectorMessage {
 /// 있으면 읽고, 아니면 다시 찾아서 읽는" 것까지 전부 처리한다. 여기서는 그 결과를
 /// `NativeError::ProcessTerminated` 여부만으로 Disconnected/Connected 두 상태로만
 /// 나눠 다룬다.
-pub struct NativeCollector {
-    proc: PlatformProc,
+pub struct NativeCollector<B: ProcessBackend = PlatformProc> {
+    proc: B,
 }
 
 impl NativeCollector {
@@ -43,8 +43,8 @@ impl NativeCollector {
     }
 }
 
-pub async fn collection_loop(
-    collector_arc: Arc<Mutex<Option<NativeCollector>>>,
+pub async fn collection_loop<B: ProcessBackend + Send + 'static>(
+    collector_arc: Arc<Mutex<Option<NativeCollector<B>>>>,
     pm_tx: mpsc::Sender<CollectorMessage>,
     cancel: CancellationToken,
     offsets_arc: Arc<Mutex<Option<TrackerConfig>>>,

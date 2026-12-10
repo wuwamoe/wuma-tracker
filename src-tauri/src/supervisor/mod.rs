@@ -1,4 +1,4 @@
-use crate::app_state;
+use crate::app_state::{self, StateHandle};
 use crate::collector::CollectorMessage;
 use crate::collector::offsets::TrackerConfig;
 use crate::collector::{NativeCollector, collection_loop};
@@ -132,7 +132,7 @@ impl Supervisor {
 
         if let Err(e) = self
             .signaling_handler
-            .restart_local_server(app_handle.clone(), ip, port)
+            .restart_local_server(StateHandle::from_app(&app_handle), ip, port)
             .await
         {
             log::error!("Failed to start SignalingHandler: {}", e);
@@ -219,7 +219,7 @@ impl Supervisor {
                     log::info!("[External] 자동 재연결 시도 {}/{}", attempt, crate::signaling::MAX_RECONNECT_ATTEMPTS);
                     let code = crate::signaling::room_code_from_url(&url);
                     match self.signaling_handler.connect_to_external_server(
-                        app_handle.clone(),
+                        StateHandle::from_app(&app_handle),
                         url,
                         0, // 성공 시 attempt 리셋 → 다음 끊김 시 처음부터
                         self.reconnect_tx.clone(),
@@ -248,7 +248,7 @@ impl Supervisor {
                             let config = crate::config::load_or_default(app_handle.clone()).await;
                             let (listen_ip, listen_port) = crate::config::listen_addr(&config);
                             if let Err(e) = self.signaling_handler.restart_local_server(
-                                app_handle.clone(),
+                                StateHandle::from_app(&app_handle),
                                 listen_ip,
                                 listen_port,
                             ).await {
@@ -261,7 +261,7 @@ impl Supervisor {
                             let code = generate_room_code_base36();
                             let url = crate::signaling::concourse_url(&code);
                             match self.signaling_handler.connect_to_external_server(
-                                app_handle.clone(),
+                                StateHandle::from_app(&app_handle),
                                 url,
                                 0,
                                 self.reconnect_tx.clone(),

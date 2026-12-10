@@ -1,12 +1,11 @@
 //! The wuma-concourse client for external rooms: connect, ping, reconnect.
 
 use super::{SignalingHandler, WsRouteInfo};
-use crate::app_state;
+use crate::app_state::StateHandle;
 use crate::protocol::{RtcSignal, SignalPacket};
 use futures::StreamExt;
 use futures::channel::mpsc as futures_mpsc;
 use std::time::Duration;
-use tauri::AppHandle;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
@@ -44,7 +43,7 @@ pub(crate) const MAX_RECONNECT_ATTEMPTS: u32 = 3;
 impl SignalingHandler {
     pub async fn connect_to_external_server(
         &self,
-        app_handle: AppHandle,
+        state: StateHandle,
         url: String,
         attempt: u32,
         reconnect_tx: mpsc::Sender<(String, u32)>,
@@ -152,7 +151,7 @@ impl SignalingHandler {
                 _ = write_task => {}
             }
             log::info!("[External] 세션 종료");
-            app_state::mutate_global_state(&app_handle, |s| s.external_connection_code = None);
+            state.mutate(|s| s.external_connection_code = None);
 
             // QUIRK(WUMA-72): neither the routes table nor the peer table is
             // cleared when the session ends.

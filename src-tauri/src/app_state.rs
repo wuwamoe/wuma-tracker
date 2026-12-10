@@ -56,6 +56,27 @@ pub fn mutate_global_state(app_handle: &AppHandle, f: impl FnOnce(&mut GlobalSta
     app_handle.state::<TauriState>().global_state.send_modify(f);
 }
 
+/// A clone of the `GlobalState` sender for code that has no `AppHandle`
+/// (the signaling transports, and tests).
+#[derive(Clone)]
+pub struct StateHandle(watch::Sender<GlobalState>);
+
+impl StateHandle {
+    #[cfg(test)]
+    pub fn new(tx: watch::Sender<GlobalState>) -> Self {
+        Self(tx)
+    }
+
+    pub fn from_app(app_handle: &AppHandle) -> Self {
+        Self(app_handle.state::<TauriState>().global_state.clone())
+    }
+
+    /// Same as `mutate_global_state`: one notification per call.
+    pub fn mutate(&self, f: impl FnOnce(&mut GlobalState)) {
+        self.0.send_modify(f);
+    }
+}
+
 /// Emits every `GlobalState` change to the frontend.
 pub fn spawn_state_emitter(app: &AppHandle) {
     let mut state_rx = app.state::<TauriState>().global_state.subscribe();

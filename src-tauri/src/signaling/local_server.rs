@@ -1,7 +1,7 @@
 //! The local WebSocket server wuwa-maps connects to on this PC (route `/`).
 
 use super::{SignalingHandler, WsRouteInfo};
-use crate::app_state;
+use crate::app_state::{self, StateHandle};
 use crate::protocol::{RtcSignal, SERVER_ID, SignalPacket};
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket};
@@ -12,7 +12,6 @@ use futures::{SinkExt, StreamExt};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use tauri::AppHandle;
 use tokio::sync::{Mutex, mpsc};
 use tokio_util::sync::CancellationToken;
 use tower_http::cors::{Any, CorsLayer};
@@ -26,7 +25,7 @@ struct LocalAxumState {
 impl SignalingHandler {
     pub async fn restart_local_server(
         &mut self,
-        app_handle: AppHandle,
+        state: StateHandle,
         ip: String,
         port: u16,
     ) -> Result<(), String> {
@@ -39,13 +38,13 @@ impl SignalingHandler {
         }
         match self.start_local_server_impl(ip, port).await {
             Ok(addr) => {
-                app_state::mutate_global_state(&app_handle, |s| {
+                state.mutate(|s| {
                     s.server_state = app_state::SERVER_LISTENING;
                     s.connection_url = Some(addr.clone());
                 });
             }
             Err(err) => {
-                app_state::mutate_global_state(&app_handle, |s| {
+                state.mutate(|s| {
                     s.server_state = app_state::SERVER_DOWN;
                     s.connection_url = None;
                 });
