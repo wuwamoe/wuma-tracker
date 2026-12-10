@@ -1,4 +1,4 @@
-# build-msi.ps1 / sign-msi.ps1이 공유하는 signtool Authenticode 서명 헬퍼.
+# build-installer.ps1 / sign-msi.ps1이 공유하는 signtool Authenticode 서명 헬퍼.
 # 인증서 지문/다이제스트/타임스탬프 URL 기본값은 src-tauri/tauri.conf.json의
 # bundle.windows 설정을 그대로 사용한다.
 

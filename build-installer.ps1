@@ -7,10 +7,12 @@
 # Steps:
 #   1. Tauri build (no bundling — just the binary + frontend)
 #   2. Sign the main exe with signtool (needed for UAC's "Verified
-#      publisher", same reason build-msi.ps1/build-nsis.ps1 do this)
+#      publisher")
 #   3. Driver .sys is not built/signed here — copies the already
-#      Attestation-signed driver/signed/WumaDisplayService.sys, same as
-#      build-msi.ps1.
+#      Attestation-signed driver/signed/WumaDisplayService.sys. That file is
+#      committed so any fresh clone (CI included) can build an installer.
+#      Re-commit it every time the driver is re-signed, or the source
+#      (driver/src) and the shipped binary silently drift apart.
 #   4. Stage payload/ inside the installer project (embedded as resources
 #      at publish time — see WumaTracker.Setup.csproj) and `dotnet publish`
 #      a single-file win-x64 exe.

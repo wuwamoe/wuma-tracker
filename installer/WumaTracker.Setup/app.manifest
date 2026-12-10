@@ -3,8 +3,7 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
-        <!-- perMachine only, same as wix7/main.wxs and the retired nsis-custom
-             attempt — always elevated, no per-user install mode. -->
+        <!-- perMachine only: always elevated, no per-user install mode. -->
         <requestedExecutionLevel level="requireAdministrator" uiAccess="false" />
       </requestedPrivileges>
     </security>

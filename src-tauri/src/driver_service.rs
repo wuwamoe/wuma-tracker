@@ -4,7 +4,7 @@
 //! started indefinitely after the installer's one-time `sc start`.
 //!
 //! The service is registered `start= demand` (see
-//! `driver/scripts/install-driver.ps1` / `src-tauri/windows/wix7/main.wxs`),
+//! `driver/scripts/register-driver.ps1`, which the installer runs),
 //! not `start= auto` — nothing else re-starts it after a reboot, so without
 //! this the driver would simply be unavailable (registered but not running)
 //! until something calls `sc start` again. This keeps the driver loaded only
