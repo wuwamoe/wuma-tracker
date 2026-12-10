@@ -5,7 +5,6 @@
   // Svelte 및 라이브러리 임포트
   import toast from 'svelte-5-french-toast';
   import { writeText } from '@tauri-apps/plugin-clipboard-manager';
-  import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 
   // 컴포넌트 임포트 (shadcn-svelte 등)
   import { Button, buttonVariants } from '$lib/components/ui/button';
@@ -30,7 +29,6 @@
   import IconStethoscope from '~icons/mdi/stethoscope';
 
   // 타입 및 유틸리티 임포트
-  import type { DoctorReport } from '$lib/tauri/types';
   import * as api from '$lib/tauri/api';
   import { errorBanner, initTracker, tracker } from '$lib/state/tracker.svelte';
   import {
@@ -38,19 +36,19 @@
     config,
     saveGamePath,
   } from '$lib/state/config.svelte';
-  import { GAME_EXE_NAME, isWindows } from '$lib/platform';
+  import { doctor, runDoctor } from '$lib/state/doctor.svelte';
+  import {
+    doLaunch,
+    gamePath,
+    openGamePathPicker,
+  } from '$lib/state/game-path.svelte';
+  import GamePathPickerDialog from '$lib/components/app/GamePathPickerDialog.svelte';
+  import DriverDoctorDialog from '$lib/components/app/DriverDoctorDialog.svelte';
+  import { isWindows } from '$lib/platform';
   import { errorText, formatRoomCode } from '$lib/logic/format';
   import { Checkbox } from '$lib/components/ui/checkbox';
   import { Input } from '$lib/components/ui/input';
   import { RadioGroup, RadioGroupItem } from '$lib/components/ui/radio-group';
-  import {
-    Dialog,
-    DialogContent,
-    DialogHeader,
-    DialogTitle,
-    DialogDescription,
-    DialogFooter,
-  } from '$lib/components/ui/dialog';
   import {
     Tooltip,
     TooltipContent,
@@ -67,43 +65,6 @@
   ];
 
   // 드라이버 진단 (specs/0014). Windows 전용.
-  let doctorRunning = $state(false);
-  let doctorReport = $state<DoctorReport | null>(null);
-  let showDoctor = $state(false);
-
-  async function runDoctor() {
-    if (doctorRunning) return;
-    doctorRunning = true;
-    try {
-      doctorReport = await api.runDriverDoctor();
-      showDoctor = true;
-      if (doctorReport.ok) {
-        errorBanner.clear();
-      }
-    } catch (err) {
-      toast.error(`진단 실패: ${err}`);
-    } finally {
-      doctorRunning = false;
-    }
-  }
-
-  async function copyDoctorReport() {
-    if (!doctorReport) return;
-    try {
-      await writeText(doctorReport.reportText);
-      toast.success('진단 정보가 클립보드에 복사되었습니다.');
-    } catch (err) {
-      toast.error('진단 정보 복사에 실패했습니다.');
-    }
-  }
-
-  // 게임 경로 선택 UI 상태
-  let showGamePathPicker = $state(false);
-  let gameCandidates = $state<string[]>([]);
-  let selectedCandidate = $state('');
-  let pickerMode = $state<'launch' | 'save'>('launch');
-  let launchScanning = $state(false);
-
   async function silentAttach() {
     try {
       await api.findAndAttach();
@@ -196,69 +157,6 @@
       return;
     }
     await openGamePathPicker('launch');
-  }
-
-  async function openGamePathPicker(mode: 'launch' | 'save') {
-    launchScanning = true;
-    try {
-      const candidates = await api.scanGameCandidates();
-      gameCandidates = candidates;
-      selectedCandidate = candidates[0] ?? '';
-      pickerMode = mode;
-      if (candidates.length === 0) {
-        await pickCustomPath(mode);
-      } else {
-        showGamePathPicker = true;
-      }
-    } catch (err) {
-      toast.error(`경로 탐색 실패: ${err}`);
-    } finally {
-      launchScanning = false;
-    }
-  }
-
-  async function pickCustomPath(mode: 'launch' | 'save') {
-    const selected = await openFileDialog({
-      title: `게임 실행 파일 선택 (${GAME_EXE_NAME})`,
-      filters: [{ name: GAME_EXE_NAME, extensions: ['exe'] }],
-    });
-    if (!selected) return;
-    const path = Array.isArray(selected) ? selected[0] : selected;
-    const filename = path.split(/[\\/]/).pop() ?? '';
-    if (filename !== GAME_EXE_NAME) {
-      toast.error(`${GAME_EXE_NAME} 파일을 선택해주세요.`);
-      return;
-    }
-    showGamePathPicker = false;
-    if (mode === 'launch') {
-      doLaunch(path);
-    } else {
-      await saveGamePath(path);
-    }
-  }
-
-  async function confirmPickerSelection() {
-    showGamePathPicker = false;
-    if (pickerMode === 'launch') {
-      doLaunch(selectedCandidate);
-    } else {
-      await saveGamePath(selectedCandidate);
-    }
-  }
-
-  function doLaunch(path: string) {
-    const promise = api.launchAndAttach(path);
-    promise
-      .then(() => {
-        config.savedGamePath = path;
-        errorBanner.clear();
-      })
-      .catch(() => {});
-    toast.promise(promise, {
-      loading: '게임 실행 중... (최대 60초 소요)',
-      success: '게임 실행됨!',
-      error: (err) => `게임 실행 실패: ${errorText(err)}`,
-    });
   }
 
   async function applyAndRestart(event: Event) {
@@ -376,9 +274,13 @@
 
       <div class="flex gap-2 pt-2">
         {#if tracker.globalState.procState === 0}
-          <Button class="flex-1" onclick={launchGame} disabled={launchScanning}>
+          <Button
+            class="flex-1"
+            onclick={launchGame}
+            disabled={gamePath.scanning}
+          >
             <IconPlay class="mr-2 h-4 w-4" />
-            {launchScanning ? '경로 탐색 중...' : '게임 실행'}
+            {gamePath.scanning ? '경로 탐색 중...' : '게임 실행'}
           </Button>
         {/if}
         <Button
@@ -427,10 +329,10 @@
                   size="sm"
                   class="mt-2"
                   onclick={runDoctor}
-                  disabled={doctorRunning}
+                  disabled={doctor.running}
                 >
                   <IconStethoscope class="mr-2 h-4 w-4" />
-                  {doctorRunning ? '진단 중...' : '드라이버 진단 및 자동 해결'}
+                  {doctor.running ? '진단 중...' : '드라이버 진단 및 자동 해결'}
                 </Button>
               {/if}
             </Alert>
@@ -478,7 +380,7 @@
               size="sm"
               class="w-full"
               onclick={() => openGamePathPicker('save')}
-              disabled={launchScanning}
+              disabled={gamePath.scanning}
             >
               <IconFolder class="mr-2 h-4 w-4" />
               경로 {config.savedGamePath ? '변경' : '설정'}
@@ -536,10 +438,10 @@
                 size="sm"
                 class="w-full"
                 onclick={runDoctor}
-                disabled={doctorRunning}
+                disabled={doctor.running}
               >
                 <IconStethoscope class="mr-2 h-4 w-4" />
-                {doctorRunning ? '진단 중...' : '드라이버 진단 및 자동 해결'}
+                {doctor.running ? '진단 중...' : '드라이버 진단 및 자동 해결'}
               </Button>
               <p class="text-xs text-muted-foreground">
                 위치가 잡히지 않을 때 드라이버 상태를 확인하고, 고칠 수 있는
@@ -558,112 +460,6 @@
   </TooltipProvider>
 </main>
 
-<Dialog bind:open={showGamePathPicker}>
-  <DialogContent class="max-w-md">
-    <DialogHeader>
-      <DialogTitle>게임 경로 선택</DialogTitle>
-      <DialogDescription>
-        실행할 게임 경로를 선택하거나 직접 지정하세요.
-      </DialogDescription>
-    </DialogHeader>
+<GamePathPickerDialog />
 
-    <div class="py-2 space-y-2">
-      {#if gameCandidates.length > 0}
-        <RadioGroup bind:value={selectedCandidate} class="gap-2">
-          {#each gameCandidates as candidate}
-            <label
-              for={candidate}
-              class="flex items-center gap-3 rounded-md border px-3 py-2.5 cursor-pointer transition-colors hover:bg-accent {selectedCandidate ===
-              candidate
-                ? 'border-primary bg-primary/5'
-                : 'border-border'}"
-            >
-              <RadioGroupItem value={candidate} id={candidate} />
-              <span class="font-mono text-xs break-all">{candidate}</span>
-            </label>
-          {/each}
-        </RadioGroup>
-      {:else}
-        <p class="text-sm text-muted-foreground py-1">
-          자동으로 탐지된 경로가 없습니다.
-        </p>
-      {/if}
-
-      <div class="relative py-2">
-        <div class="absolute inset-0 flex items-center">
-          <span class="w-full border-t"></span>
-        </div>
-        <div class="relative flex justify-center">
-          <span class="bg-background px-2 text-xs text-muted-foreground"
-            >또는</span
-          >
-        </div>
-      </div>
-
-      <Button
-        variant="outline"
-        class="w-full"
-        onclick={() => pickCustomPath(pickerMode)}
-      >
-        <IconFolder class="mr-2 h-4 w-4" />
-        직접 선택...
-      </Button>
-    </div>
-
-    <DialogFooter class="gap-2">
-      <Button variant="outline" onclick={() => (showGamePathPicker = false)}
-        >취소</Button
-      >
-      <Button disabled={!selectedCandidate} onclick={confirmPickerSelection}>
-        {pickerMode === 'launch' ? '선택 후 실행' : '저장'}
-      </Button>
-    </DialogFooter>
-  </DialogContent>
-</Dialog>
-
-<Dialog bind:open={showDoctor}>
-  <DialogContent class="max-w-md">
-    <DialogHeader>
-      <DialogTitle>드라이버 진단 결과</DialogTitle>
-      <DialogDescription>
-        {doctorReport?.ok ? '문제가 없습니다.' : '문제를 찾았습니다.'}
-      </DialogDescription>
-    </DialogHeader>
-
-    {#if doctorReport}
-      <div class="py-2 space-y-3">
-        <Alert variant={doctorReport.ok ? 'default' : 'destructive'}>
-          <AlertDescription>{doctorReport.verdict}</AlertDescription>
-        </Alert>
-
-        <ul class="space-y-1 text-sm">
-          {#each doctorReport.steps as s}
-            <li class="flex gap-2">
-              <span class={s.ok ? 'text-green-600' : 'text-destructive'}
-                >{s.ok ? '✓' : '✗'}</span
-              >
-              <span class="font-medium">{s.name}</span>
-              <span class="text-muted-foreground">{s.detail}</span>
-            </li>
-          {/each}
-        </ul>
-
-        {#if doctorReport.fixed.length > 0}
-          <p class="text-xs text-muted-foreground">
-            자동 조치: {doctorReport.fixed.join(', ')}
-          </p>
-        {/if}
-      </div>
-    {/if}
-
-    <DialogFooter class="gap-2">
-      {#if doctorReport && !doctorReport.ok}
-        <Button variant="outline" onclick={copyDoctorReport}>
-          <IconCopy class="mr-2 h-4 w-4" />
-          진단 정보 복사
-        </Button>
-      {/if}
-      <Button onclick={() => (showDoctor = false)}>닫기</Button>
-    </DialogFooter>
-  </DialogContent>
-</Dialog>
+<DriverDoctorDialog />
