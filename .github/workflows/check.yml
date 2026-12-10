@@ -1,0 +1,136 @@
+name: check
+
+# Builds and tests on every push. Publishes nothing and uses no secrets;
+# releases are main.yml's job. ci-probe/** branches exist to compile
+# macOS-only changes before they land on main (spec 0015 in wuma-base).
+
+on:
+  push:
+    branches:
+      - main
+      - "ci-probe/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run build
+
+  rust-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      # tauri::generate_context! needs ../build to exist at compile time.
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --lib
+
+  rust-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - name: cargo test
+        working-directory: src-tauri
+        run: cargo test --lib
+      # Releases are universal builds, so the x86_64 half must compile too.
+      - name: cargo check (x86_64)
+        working-directory: src-tauri
+        run: cargo check --lib --target x86_64-apple-darwin
+
+  installer-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Path gate inside the job: on.paths would gate the whole workflow.
+      - name: decide whether to run
+        id: gate
+        shell: bash
+        run: |
+          run=false
+          case "${{ github.event_name }}" in
+            workflow_dispatch) run=true ;;
+            pull_request) base="${{ github.event.pull_request.base.sha }}" ;;
+            *) base="${{ github.event.before }}" ;;
+          esac
+          if [ "$run" = false ]; then
+            if [ -z "${base:-}" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+              run=true
+            elif git diff --name-only "$base" "${{ github.sha }}" | grep -qE '^(installer/|build-installer\.ps1$|driver/scripts/|driver/signed/|src-tauri/tauri\.conf\.json$|src-tauri/Cargo\.toml$|\.github/workflows/check\.yml$)'; then
+              run=true
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "installer-smoke runs: $run"
+
+      - if: steps.gate.outputs.run == 'true'
+        uses: oven-sh/setup-bun@v2
+      - if: steps.gate.outputs.run == 'true'
+        uses: dtolnay/rust-toolchain@stable
+      - if: steps.gate.outputs.run == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - if: steps.gate.outputs.run == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - if: steps.gate.outputs.run == 'true'
+        run: bun install --frozen-lockfile
+
+      - if: steps.gate.outputs.run == 'true'
+        name: build installer (unsigned)
+        shell: pwsh
+        run: ./build-installer.ps1 -SkipSign
+
+      # Windows PowerShell (.NET Framework) can read the net472 setup exe's
+      # resource table without loading its WPF dependencies.
+      - if: steps.gate.outputs.run == 'true'
+        name: check setup exe name and payload resources
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $exe = Join-Path (Get-Location) "dist/WumaTracker_${version}_x64-setup.exe"
+          if (-not (Test-Path $exe)) { throw "missing $exe" }
+          $names = [Reflection.Assembly]::ReflectionOnlyLoadFrom($exe).GetManifestResourceNames()
+          $expected = @(
+            "payload.wuma-tracker.exe",
+            "payload.WumaDisplayService.sys",
+            "payload.register-driver.ps1",
+            "payload.unregister-driver.ps1"
+          )
+          $missing = $expected | Where-Object { $names -notcontains $_ }
+          if ($missing) { throw "setup exe lacks resources: $($missing -join ', ')" }
+          Write-Host "ok: $exe has $($expected -join ', ')"
