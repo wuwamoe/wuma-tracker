@@ -269,7 +269,6 @@ pub async fn run() {
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             // 재부팅 후엔 드라이버 서비스(start= demand)를 아무도 다시 시작해주지

@@ -154,7 +154,6 @@
   },
   "capabilities": [
     "core:default",
-    "shell:allow-open",
     "updater:default",
     "process:allow-exit",
     "clipboard-manager:allow-write-text",
