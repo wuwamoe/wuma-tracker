@@ -1,7 +1,5 @@
 <script lang="ts">
   // Tauri API 및 플러그인 임포트
-  import { invoke } from '@tauri-apps/api/core';
-  import { listen } from '@tauri-apps/api/event';
   import { exit } from '@tauri-apps/plugin-process';
   import { getVersion } from '@tauri-apps/api/app';
 
@@ -11,10 +9,14 @@
   import { open as openFileDialog } from '@tauri-apps/plugin-dialog';
 
   // 컴포넌트 임포트 (shadcn-svelte 등)
-  import { Button, buttonVariants } from '@/components/ui/button';
-  import { Label } from '@/components/ui/label';
-  import { Badge } from '@/components/ui/badge';
-  import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+  import { Button, buttonVariants } from '$lib/components/ui/button';
+  import { Label } from '$lib/components/ui/label';
+  import { Badge } from '$lib/components/ui/badge';
+  import {
+    Alert,
+    AlertDescription,
+    AlertTitle,
+  } from '$lib/components/ui/alert';
 
   // 아이콘 임포트
   import MaterialSymbolsKeyboardArrowDownRounded from '~icons/material-symbols/keyboard-arrow-down-rounded';
@@ -29,13 +31,13 @@
   import IconStethoscope from '~icons/mdi/stethoscope';
 
   // 타입 및 유틸리티 임포트
-  import type PlayerInfo from '$lib/types/PlayerInfo';
-  import type AppConfig from '@/types/Config';
-  import { checkUpdates } from '$lib/utils';
-  import type GlobalState from '@/types/GlobalState';
-  import { Checkbox } from '@/components/ui/checkbox';
-  import { Input } from '@/components/ui/input';
-  import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+  import type { DoctorReport, GlobalState, PlayerInfo } from '$lib/tauri/types';
+  import * as api from '$lib/tauri/api';
+  import { checkUpdates } from '$lib/updater';
+  import { GAME_EXE_NAME, isWindows } from '$lib/platform';
+  import { Checkbox } from '$lib/components/ui/checkbox';
+  import { Input } from '$lib/components/ui/input';
+  import { RadioGroup, RadioGroupItem } from '$lib/components/ui/radio-group';
   import {
     Dialog,
     DialogContent,
@@ -43,13 +45,13 @@
     DialogTitle,
     DialogDescription,
     DialogFooter,
-  } from '@/components/ui/dialog';
+  } from '$lib/components/ui/dialog';
   import {
     Tooltip,
     TooltipContent,
     TooltipProvider,
     TooltipTrigger,
-  } from '@/components/ui/tooltip';
+  } from '$lib/components/ui/tooltip';
 
   let globalState = $state<GlobalState>({
     procState: 0,
@@ -76,15 +78,8 @@
   ];
 
   // 드라이버 진단 (specs/0014). Windows 전용.
-  type DoctorStep = { name: string; ok: boolean; detail: string };
-  type DoctorReport = {
-    ok: boolean;
-    verdict: string;
-    steps: DoctorStep[];
-    fixed: string[];
-    reportText: string;
-  };
-  const isWindows = navigator.userAgent.includes('Windows');
+  // Depends on the Rust NativeError::DriverUnavailable message being the only
+  // tracker error that contains this word (pinned by a Rust test).
   const isDriverError = $derived(trackerError.includes('드라이버'));
   let doctorRunning = $state(false);
   let doctorReport = $state<DoctorReport | null>(null);
@@ -94,7 +89,7 @@
     if (doctorRunning) return;
     doctorRunning = true;
     try {
-      doctorReport = await invoke<DoctorReport>('run_driver_doctor');
+      doctorReport = await api.runDriverDoctor();
       showDoctor = true;
       if (doctorReport.ok) {
         trackerError = '';
@@ -126,7 +121,7 @@
 
   async function silentAttach() {
     try {
-      await invoke('find_and_attach');
+      await api.findAndAttach();
       trackerError = '';
       errorLastUpdated = null;
       toast.success('자동으로 게임에 연결되었습니다.');
@@ -135,7 +130,7 @@
 
   async function connectExternal() {
     // toast.promise를 사용하여 비동기 작업의 상태를 사용자에게 보여줍니다.
-    const promise = invoke<string>('restart_external_signaling_client'); // 새 Tauri 커맨드 호출
+    const promise = api.restartExternal(); // 새 Tauri 커맨드 호출
 
     toast.promise(promise, {
       loading: '외부 공유방 생성 및 연결 중...',
@@ -185,7 +180,8 @@
     checkUpdates();
 
     // 저장된 설정 불러오기
-    invoke<AppConfig>('channel_get_config')
+    api
+      .getConfig()
       .then((config) => {
         autoAttachEnabled = config.autoAttachEnabled ?? false;
         startInTray = config.startInTray ?? false;
@@ -200,7 +196,8 @@
       });
 
     // 전역 상태 동기화
-    invoke<GlobalState>('channel_get_global_state')
+    api
+      .getGlobalState()
       .then((state) => {
         globalState = state;
       })
@@ -217,32 +214,26 @@
 
     // --- 이벤트 리스너 설정 ---
     // 플레이어 위치 변경 리스너
-    const unlistenLocation = listen<PlayerInfo>(
-      'handle-location-change',
-      (e) => {
-        pLocation = e.payload;
-      },
-    );
+    const unlistenLocation = api.onLocationChange((info) => {
+      pLocation = info;
+    });
     // 트래커 오류 리스너
-    const unlistenError = listen<string>('handle-tracker-error', (e) => {
-      trackerError = e.payload;
+    const unlistenError = api.onTrackerError((message) => {
+      trackerError = message;
       errorLastUpdated = Date.now();
       errorElapsed = 0;
     });
-    const unlistenToastError = listen<string>('report-error-toast', (e) => {
-      console.error(e.payload);
-      toast.error(e.payload, {
+    const unlistenToastError = api.onErrorToast((message) => {
+      console.error(message);
+      toast.error(message, {
         duration: 3000,
         position: 'top-center',
       });
     });
-    const unlistenServerState = listen<GlobalState>(
-      'handle-global-state-change',
-      (e) => {
-        console.log(e.payload);
-        globalState = e.payload;
-      },
-    );
+    const unlistenServerState = api.onGlobalStateChange((state) => {
+      console.log(state);
+      globalState = state;
+    });
 
     // 컴포넌트 언마운트 시 리스너 해제
     return () => {
@@ -269,7 +260,7 @@
   // --- 이벤트 핸들러 ---
   async function attach(event: Event) {
     event.preventDefault();
-    toast.promise(invoke('find_and_attach'), {
+    toast.promise(api.findAndAttach(), {
       loading: '게임 프로세스 찾는 중...',
       success: () => {
         trackerError = '';
@@ -294,7 +285,7 @@
   async function openGamePathPicker(mode: 'launch' | 'save') {
     launchScanning = true;
     try {
-      const candidates = await invoke<string[]>('scan_game_candidates');
+      const candidates = await api.scanGameCandidates();
       gameCandidates = candidates;
       selectedCandidate = candidates[0] ?? '';
       pickerMode = mode;
@@ -312,14 +303,14 @@
 
   async function pickCustomPath(mode: 'launch' | 'save') {
     const selected = await openFileDialog({
-      title: '게임 실행 파일 선택 (Client-Win64-Shipping.exe)',
-      filters: [{ name: 'Client-Win64-Shipping.exe', extensions: ['exe'] }],
+      title: `게임 실행 파일 선택 (${GAME_EXE_NAME})`,
+      filters: [{ name: GAME_EXE_NAME, extensions: ['exe'] }],
     });
     if (!selected) return;
     const path = Array.isArray(selected) ? selected[0] : selected;
     const filename = path.split(/[\\/]/).pop() ?? '';
-    if (filename !== 'Client-Win64-Shipping.exe') {
-      toast.error('Client-Win64-Shipping.exe 파일을 선택해주세요.');
+    if (filename !== GAME_EXE_NAME) {
+      toast.error(`${GAME_EXE_NAME} 파일을 선택해주세요.`);
       return;
     }
     showGamePathPicker = false;
@@ -340,7 +331,7 @@
   }
 
   function doLaunch(path: string) {
-    const promise = invoke('launch_and_attach', { path });
+    const promise = api.launchAndAttach(path);
     promise
       .then(() => {
         savedGamePath = path;
@@ -358,8 +349,8 @@
 
   async function saveGamePath(path: string) {
     try {
-      const config = await invoke<AppConfig>('channel_get_config');
-      await invoke('write_config', {
+      const config = await api.getConfig();
+      await api.writeConfig({
         ip: config.ip ?? null,
         port: config.port ?? null,
         useSecureConnection: config.useSecureConnection ?? null,
@@ -381,7 +372,7 @@
     event.preventDefault();
 
     const handler = async () => {
-      await invoke('write_config', {
+      await api.writeConfig({
         ip: null,
         port: null,
         useSecureConnection: null,
@@ -392,7 +383,7 @@
         graphicsPreset: graphicsPreset || null,
         exitWithGame,
       });
-      await invoke('restart_server');
+      await api.restartServer();
     };
 
     toast.promise(handler(), {
