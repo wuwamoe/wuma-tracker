@@ -49,17 +49,9 @@ tauri-plugin-updater = "2.8.1"
 
 [target.'cfg(windows)'.dependencies]
 winapi = { version = "0.3.9", features = ["fileapi", "handleapi", "ioapiset", "memoryapi", "minwindef", "namedpipeapi", "ntdef", "processthreadsapi", "psapi", "securitybaseapi", "shellapi", "tlhelp32", "winnt", "minwinbase", "winuser", "winsvc", "winreg", "winerror"] }
-windows = { version = "0.62.2", features = [
-    "Services_Store",
-    "Foundation",
-    "Win32_Storage_Packaging_Appx",
-] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 goblin = "0.10.7"
-
-[features]
-store = [] # MS Store용 플래그
 
 [package.metadata.tauri-winres]
 FileDescription = "명조 맵스 트래커"

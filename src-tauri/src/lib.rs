@@ -34,8 +34,6 @@ use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 use types::{GlobalState, LocalStorageConfig};
 use util::get_config;
-#[cfg(all(feature = "store", windows))]
-use windows::core::AgileReference;
 
 #[cfg(windows)]
 const GAME_PROCESS_NAME: &str = "Client-Win64-Shipping.exe";
@@ -49,7 +47,7 @@ struct TauriState {
 
 #[tauri::command]
 fn is_store_build() -> bool {
-    cfg!(feature = "store")
+    false
 }
 
 #[tauri::command]
@@ -203,37 +201,6 @@ fn channel_set_global_state(app_handle: AppHandle, value: GlobalState) {
     util::set_global_state(&app_handle, value);
 }
 
-#[cfg(all(feature = "store", windows))]
-async fn check_store_updates_background(app_handle: AppHandle) -> Result<(), String> {
-    use windows::Services::Store::StoreContext;
-
-    let context = StoreContext::GetDefault().map_err(|e| e.to_string())?;
-    let updates = context
-        .GetAppAndOptionalStorePackageUpdatesAsync()
-        .map_err(|e| e.to_string())?
-        .await
-        .map_err(|e| e.to_string())?;
-
-    if updates.Size().map_err(|e| e.to_string())? > 0 {
-        log::info!("Store updates found. Switching to main thread for installation request...");
-
-        let updates_agile = AgileReference::new(&updates).map_err(|e| e.to_string())?;
-
-        app_handle
-            .run_on_main_thread(move || {
-                if let Ok(updates_resolved) = updates_agile.resolve() {
-                    if let Ok(store_context) = StoreContext::GetDefault() {
-                        log::info!("Triggering store update dialog on main thread.");
-                        let _ = store_context
-                            .RequestDownloadAndInstallStorePackageUpdatesAsync(&updates_resolved);
-                    }
-                }
-            })
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
 fn init_logger() {
     use flexi_logger::{Cleanup, Criterion, FileSpec, Logger, Naming};
 
@@ -278,10 +245,7 @@ pub async fn run() {
     let offsets_for_supervisor = offsets_shared.clone();
 
     let mut builder = tauri::Builder::default().plugin(tauri_plugin_clipboard_manager::init());
-    #[cfg(not(feature = "store"))]
-    {
-        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
-    }
+    builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(desktop)]
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -405,17 +369,6 @@ pub async fn run() {
                     )
                     .await
             });
-
-            #[cfg(all(feature = "store", windows))]
-            {
-                let handle = app.handle().clone();
-                tokio::spawn(async move {
-                    log::info!("Checking for MS Store updates...");
-                    if let Err(e) = check_store_updates_background(handle).await {
-                        log::error!("Failed to check store updates: {}", e);
-                    }
-                });
-            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
