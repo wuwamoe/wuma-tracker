@@ -1,6 +1,5 @@
 use crate::app_state;
 use crate::protocol::{RtcSignal, SERVER_ID, SignalPacket};
-use crate::types::{ExternalSession, WsRouteInfo};
 use anyhow::Result;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket};
@@ -14,12 +13,27 @@ use std::sync::Arc;
 use std::time::Duration;
 use tauri::AppHandle;
 use tokio::sync::{Mutex, mpsc};
+use tokio::task::JoinHandle;
 use tokio::time::timeout;
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message as TungsteniteMessage;
 use tokio_util::sync::CancellationToken;
 use tower_http::cors::{Any, CorsLayer};
 use uuid::Uuid;
+
+#[derive(Debug)]
+pub enum WsRouteInfo {
+    External,
+    Local(mpsc::Sender<RtcSignal>),
+}
+
+#[derive(Debug)]
+pub struct ExternalSession {
+    pub ws_sender: futures_mpsc::UnboundedSender<TungsteniteMessage>,
+    pub shutdown_handle: JoinHandle<()>,
+    /// 의도적 종료 시 cancel() 호출 → 자동 재연결 방지
+    pub cancel: CancellationToken,
+}
 
 const PING_INTERVAL_SECS: u64 = 15;
 

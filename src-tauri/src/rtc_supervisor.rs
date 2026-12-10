@@ -1,16 +1,25 @@
 use crate::app_state;
+use crate::native_collector::CollectorMessage;
 use crate::native_collector::{NativeCollector, collection_loop};
 use crate::offsets::TrackerConfig;
 use crate::peer_manager::PeerManager;
 use crate::protocol::{RtcSignal, SignalPacket};
 use crate::room_code_generator::generate_room_code_base36;
 use crate::signaling_handler::SignalingHandler;
-use crate::types::{CollectorMessage, SupervisorCommand};
 use anyhow::Result;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::oneshot;
 use tokio::sync::{Mutex, mpsc};
 use tokio_util::sync::CancellationToken;
+
+#[derive(Debug)]
+pub enum SupervisorCommand {
+    AttachProcess(String, oneshot::Sender<Result<(), String>>),
+    LaunchAndAttach(String, Option<String>, oneshot::Sender<Result<(), String>>),
+    RestartSignalingServer,
+    RestartExternalConnection(oneshot::Sender<Result<String, String>>),
+}
 
 struct CollectorState {
     instance: Arc<Mutex<Option<NativeCollector>>>,
@@ -71,7 +80,7 @@ impl RtcSupervisor {
         {
             log::error!("Failed to start SignalingHandler: {}", e);
             if let Err(emit_err) = app_handle.emit(
-                crate::types::EVENT_ERROR_TOAST,
+                crate::events::EVENT_ERROR_TOAST,
                 format!("서버 시작 실패 (포트 {}): {}", port, e),
             ) {
                 log::error!("Failed to emit error to frontend: {}", emit_err);
@@ -116,7 +125,7 @@ impl RtcSupervisor {
                 Some(msg) = self.collector_rx.recv() => {
                     match msg {
                         CollectorMessage::Data(player_info) => {
-                            if let Err(e) = app_handle.emit(crate::types::EVENT_LOCATION_CHANGE, player_info.clone()) {
+                            if let Err(e) = app_handle.emit(crate::events::EVENT_LOCATION_CHANGE, player_info.clone()) {
                                 log::error!("Error sending location to frontend: {}", e);
                             }
                             if let Err(e) = self.peer_manager.broadcast_data(&player_info).await {
@@ -140,7 +149,7 @@ impl RtcSupervisor {
                             }
                         }
                         CollectorMessage::TemporalError(e) => {
-                            if let Err(e) = app_handle.emit(crate::types::EVENT_TRACKER_ERROR, e.clone()) {
+                            if let Err(e) = app_handle.emit(crate::events::EVENT_TRACKER_ERROR, e.clone()) {
                                 log::error!("Error sending collector error to frontend: {}", e);
                             }
                         }
@@ -190,7 +199,7 @@ impl RtcSupervisor {
                             ).await {
                                 log::error!("Restart local signaling server failed: {}", e);
                                 // QUIRK(WUMA-67): shows run()'s startup port, not listen_port.
-                                if let Err(emit_err) = app_handle.emit(crate::types::EVENT_ERROR_TOAST, format!("서버 시작 실패 (포트 {}): {}", port, e)) {
+                                if let Err(emit_err) = app_handle.emit(crate::events::EVENT_ERROR_TOAST, format!("서버 시작 실패 (포트 {}): {}", port, e)) {
                                     log::error!("Failed to emit error to frontend: {}", emit_err);
                                 }
                             }

@@ -26,8 +26,8 @@ use winapi::um::{
 };
 
 use crate::offsets::WuwaOffset;
+use crate::process_backend::NativeError;
 use crate::process_backend::ProcessBackend;
-use crate::types::NativeError;
 
 // rustfmt would follow #[path] and reformat the frozen driver file.
 #[rustfmt::skip]
@@ -58,7 +58,10 @@ impl ProcessBackend for WinProcDriver {
     /// 그 이름이 "v2"로 고정돼 있다고 가정하는 체크가 있었는데, 원격 파일의
     /// 항목 이름이 게임 버전 문자열(예: "v3.4.0+")로 바뀌면서 항상 실패하게
     /// 됐던 죽은 게이트였다. 드라이버 모드에선 이 값 자체가 필요 없으므로 제거).
-    fn poll(&mut self, _offsets: &[WuwaOffset]) -> Result<crate::types::PlayerInfo, NativeError> {
+    fn poll(
+        &mut self,
+        _offsets: &[WuwaOffset],
+    ) -> Result<crate::protocol::PlayerInfo, NativeError> {
         call_driver_get_location()
     }
 
@@ -69,7 +72,7 @@ impl ProcessBackend for WinProcDriver {
 
 // ── 드라이버 IOCTL ───────────────────────────────────────────────────────────
 
-fn call_driver_get_location() -> Result<crate::types::PlayerInfo, NativeError> {
+fn call_driver_get_location() -> Result<crate::protocol::PlayerInfo, NativeError> {
     let device = open_driver()?;
 
     let mut resp = GetLocationResponse {
@@ -119,7 +122,7 @@ fn call_driver_get_location() -> Result<crate::types::PlayerInfo, NativeError> {
 
     let world = decode_world_name(&resp.world_name);
 
-    Ok(crate::types::PlayerInfo {
+    Ok(crate::protocol::PlayerInfo {
         x: resp.x,
         y: resp.y,
         z: resp.z,

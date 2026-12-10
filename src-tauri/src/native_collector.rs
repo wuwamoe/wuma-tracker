@@ -1,8 +1,9 @@
 #[cfg(target_os = "macos")]
 use crate::mac_proc::MacProc as PlatformProc;
 use crate::offsets::TrackerConfig;
+use crate::process_backend::NativeError;
 use crate::process_backend::ProcessBackend;
-use crate::types::{CollectorMessage, NativeError};
+use crate::protocol::PlayerInfo;
 #[cfg(windows)]
 use crate::win_proc_driver::WinProcDriver as PlatformProc;
 
@@ -14,6 +15,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Mutex, mpsc};
 use tokio_util::sync::CancellationToken;
+
+pub enum CollectorMessage {
+    Data(PlayerInfo),
+    TemporalError(String),
+    Terminated,
+    OffsetFound(String),
+}
 
 /// OS별 게임 프로세스 래퍼.
 ///

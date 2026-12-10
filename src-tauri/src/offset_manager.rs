@@ -38,7 +38,8 @@ pub async fn start_offset_loading(
         Err(_) => {
             let error_message =
                 String::from("오프셋 로딩 실패! 인터넷 연결을 확인하고, 관리자에게 문의하세요.");
-            if let Err(emit_err) = app_handle.emit(crate::types::EVENT_ERROR_TOAST, error_message) {
+            if let Err(emit_err) = app_handle.emit(crate::events::EVENT_ERROR_TOAST, error_message)
+            {
                 log::error!("Failed to emit error to frontend: {}", emit_err);
             }
         }
@@ -56,7 +57,8 @@ pub async fn load_offsets(app_handle: &tauri::AppHandle) -> Result<TrackerConfig
         Err(e) => {
             log::warn!("모든 서버 연결 실패, 로컬 캐시를 사용합니다. 에러: {}", e);
             let error_message = String::from("오프셋 동기화 실패");
-            if let Err(emit_err) = app_handle.emit(crate::types::EVENT_ERROR_TOAST, error_message) {
+            if let Err(emit_err) = app_handle.emit(crate::events::EVENT_ERROR_TOAST, error_message)
+            {
                 log::error!("Failed to emit error to frontend: {}", emit_err);
             }
             load_cache(&cache_path)

@@ -5,7 +5,7 @@
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{mpsc, watch};
 
-use crate::types::SupervisorCommand;
+use crate::rtc_supervisor::SupervisorCommand;
 
 pub(crate) struct TauriState {
     pub(crate) supervisor_tx: mpsc::Sender<SupervisorCommand>,
@@ -63,7 +63,7 @@ pub fn spawn_state_emitter(app: &AppHandle) {
     tokio::spawn(async move {
         while state_rx.changed().await.is_ok() {
             let state = state_rx.borrow_and_update().clone();
-            let _ = emit_handle.emit(crate::types::EVENT_GLOBAL_STATE_CHANGE, state);
+            let _ = emit_handle.emit(crate::events::EVENT_GLOBAL_STATE_CHANGE, state);
         }
     });
 }

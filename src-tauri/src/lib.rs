@@ -6,6 +6,7 @@ mod contract_tests;
 mod doctor;
 #[cfg(windows)]
 mod driver_service;
+mod events;
 mod game_launcher;
 #[cfg(target_os = "macos")]
 mod mac_proc;
@@ -18,14 +19,13 @@ mod protocol;
 mod room_code_generator;
 mod rtc_supervisor;
 mod signaling_handler;
-mod types;
 #[cfg(windows)]
 mod win_proc_driver;
 
 use std::sync::Arc;
 
 use crate::rtc_supervisor::RtcSupervisor;
-use crate::types::SupervisorCommand;
+use crate::rtc_supervisor::SupervisorCommand;
 use app_state::{GlobalState, TauriState};
 use config::LocalStorageConfig;
 use tauri::{

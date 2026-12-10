@@ -1,7 +1,7 @@
 use crate::offsets::WuwaOffset;
+use crate::process_backend::NativeError;
+use crate::process_backend::NativeError::PointerChainError;
 use crate::process_backend::{ProcessBackend, select_and_walk};
-use crate::types::NativeError;
-use crate::types::NativeError::PointerChainError;
 use anyhow::{Context, Result, bail};
 use goblin::mach::constants::cputype;
 use goblin::mach::load_command::CommandVariant;
@@ -410,7 +410,7 @@ impl MacProc {
 }
 
 impl ProcessBackend for MacProc {
-    fn poll(&mut self, offsets: &[WuwaOffset]) -> Result<crate::types::PlayerInfo, NativeError> {
+    fn poll(&mut self, offsets: &[WuwaOffset]) -> Result<crate::protocol::PlayerInfo, NativeError> {
         if unsafe { kill(self.pid, 0) } != 0 {
             return Err(NativeError::ProcessTerminated);
         }
@@ -430,8 +430,8 @@ impl ProcessBackend for MacProc {
                 })
             },
             |addr| read_task_memory::<u64>(task, addr),
-            |addr| read_task_memory::<crate::types::FTransformDouble>(task, addr),
-            |addr| read_task_memory::<crate::types::FIntVector>(task, addr),
+            |addr| read_task_memory::<crate::process_backend::FTransformDouble>(task, addr),
+            |addr| read_task_memory::<crate::process_backend::FIntVector>(task, addr),
         )
     }
 

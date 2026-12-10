@@ -1,14 +1,26 @@
 use crate::protocol::{PlayerInfo, RtcSignal, SERVER_ID, SignalPacket};
-use crate::types::{ManagedPeer, Peer};
 use anyhow::{Context, Result, bail};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use webrtc::api::APIBuilder;
+use webrtc::data_channel::RTCDataChannel;
 use webrtc::data_channel::data_channel_state::RTCDataChannelState;
 use webrtc::ice_transport::ice_candidate::RTCIceCandidate;
 use webrtc::ice_transport::ice_server::RTCIceServer;
+use webrtc::peer_connection::RTCPeerConnection;
 use webrtc::peer_connection::configuration::RTCConfiguration;
+
+// 한 명의 클라이언트에 대한 모든 WebRTC 관련 리소스를 묶는 구조체
+pub struct Peer {
+    pub connection: Arc<RTCPeerConnection>,
+    pub data_channel: Arc<RTCDataChannel>,
+}
+
+pub enum ManagedPeer {
+    External(Peer),
+    Local,
+}
 
 /// Public STUN servers offered to external peers.
 const STUN_SERVERS: [&str; 2] = [
