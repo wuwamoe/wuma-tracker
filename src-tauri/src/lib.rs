@@ -10,13 +10,13 @@ mod logging;
 mod peer_manager;
 mod platform;
 mod protocol;
-mod rtc_supervisor;
 mod signaling;
+mod supervisor;
 mod tray;
 
 use std::sync::Arc;
 
-use crate::rtc_supervisor::{RtcSupervisor, SupervisorHandle};
+use crate::supervisor::{Supervisor, SupervisorHandle};
 use app_state::{GlobalState, TauriState};
 use tauri::Manager;
 use tokio::sync::{Mutex, mpsc, watch};
@@ -52,7 +52,7 @@ pub async fn run() {
         }));
     }
 
-    let mut rtc_supervisor = RtcSupervisor::new(offsets_for_supervisor);
+    let mut supervisor = Supervisor::new(offsets_for_supervisor);
     let shutdown_token = CancellationToken::new();
     let supervisor_token = shutdown_token.clone();
     let (supervisor_tx, supervisor_rx) = mpsc::channel(32);
@@ -92,7 +92,7 @@ pub async fn run() {
                 let start_in_tray = config.start_in_tray.unwrap_or(false);
                 tray::show_or_notify_on_start(&handle, start_in_tray);
 
-                rtc_supervisor
+                supervisor
                     .run(
                         handle,
                         listen_ip,

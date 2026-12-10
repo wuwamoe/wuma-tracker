@@ -5,7 +5,7 @@
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::watch;
 
-use crate::rtc_supervisor::SupervisorHandle;
+use crate::supervisor::SupervisorHandle;
 
 pub(crate) struct TauriState {
     pub(crate) supervisor: SupervisorHandle,

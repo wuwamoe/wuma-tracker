@@ -19,8 +19,8 @@ use tower_http::cors::{Any, CorsLayer};
 use uuid::Uuid;
 
 struct LocalAxumState {
-    sh_pm_tx: Arc<mpsc::Sender<SignalPacket>>,
-    switching_table: Arc<Mutex<HashMap<String, WsRouteInfo>>>,
+    inbound_tx: Arc<mpsc::Sender<SignalPacket>>,
+    routes: Arc<Mutex<HashMap<String, WsRouteInfo>>>,
 }
 
 impl SignalingHandler {
@@ -54,7 +54,7 @@ impl SignalingHandler {
         };
         // QUIRK(WUMA-65): the outbound router starts only after a successful
         // local bind, so external signaling waits on the local server.
-        self.start_command_processor().await;
+        self.start_outbound_router().await;
         Ok(())
     }
 
@@ -75,8 +75,8 @@ impl SignalingHandler {
         let app = Router::new()
             .route("/", get(Self::websocket_handler))
             .with_state(Arc::new(LocalAxumState {
-                sh_pm_tx: self.sh_pm_tx.clone(),
-                switching_table: self.switching_table.clone(),
+                inbound_tx: self.inbound_tx.clone(),
+                routes: self.routes.clone(),
             }))
             .layer(cors);
 
@@ -108,13 +108,13 @@ impl SignalingHandler {
         let (tx, mut rx) = mpsc::channel::<RtcSignal>(100);
 
         state
-            .switching_table
+            .routes
             .lock()
             .await
             .insert(client_id.clone(), WsRouteInfo::Local(tx));
 
         if let Err(e) = state
-            .sh_pm_tx
+            .inbound_tx
             .send(SignalPacket {
                 from: client_id.clone(),
                 to: SERVER_ID.to_string(),
@@ -123,7 +123,7 @@ impl SignalingHandler {
             .await
         {
             log::error!("[{}] Failed to send NewClient signal: {}", client_id, e);
-            state.switching_table.lock().await.remove(&client_id);
+            state.routes.lock().await.remove(&client_id);
             return;
         }
         log::info!("[{}] New client registered.", client_id);
@@ -144,7 +144,7 @@ impl SignalingHandler {
                     match message {
                         Message::Text(text) => {
                             if let Ok(msg) = serde_json::from_slice::<RtcSignal>(text.as_bytes()) {
-                                if state.sh_pm_tx.send(SignalPacket { from: client_id.clone(), to: SERVER_ID.to_string(), msg }).await.is_err() {
+                                if state.inbound_tx.send(SignalPacket { from: client_id.clone(), to: SERVER_ID.to_string(), msg }).await.is_err() {
                                     log::error!("[{}] Failed to send Message signal.", client_id);
                                 }
                             }
@@ -157,9 +157,9 @@ impl SignalingHandler {
             }
         }
 
-        state.switching_table.lock().await.remove(&client_id);
+        state.routes.lock().await.remove(&client_id);
         if state
-            .sh_pm_tx
+            .inbound_tx
             .send(SignalPacket {
                 from: client_id.clone(),
                 to: SERVER_ID.to_string(),
@@ -175,7 +175,7 @@ impl SignalingHandler {
 }
 
 /// Local WebSocket path end to end (spec 0015, S5): SignalingHandler and
-/// PeerManager wired as RtcSupervisor::new does, a real socket on port 0.
+/// PeerManager wired as Supervisor::new does, a real socket on port 0.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,16 +195,16 @@ mod tests {
         mpsc::Receiver<SignalPacket>,
         String,
     ) {
-        let (sh_pm_tx, sh_pm_rx) = mpsc::channel(128);
-        let (pm_sh_tx, pm_sh_rx) = mpsc::channel(128);
-        let mut handler = SignalingHandler::new(sh_pm_tx, pm_sh_rx);
-        let peers = PeerManager::new(pm_sh_tx);
+        let (inbound_tx, inbound_rx) = mpsc::channel(128);
+        let (outbound_tx, outbound_rx) = mpsc::channel(128);
+        let mut handler = SignalingHandler::new(inbound_tx, outbound_rx);
+        let peers = PeerManager::new(outbound_tx);
         let addr = handler
             .start_local_server_impl("127.0.0.1".to_string(), 0)
             .await
             .unwrap();
-        handler.start_command_processor().await;
-        (handler, peers, sh_pm_rx, addr)
+        handler.start_outbound_router().await;
+        (handler, peers, inbound_rx, addr)
     }
 
     async fn next_inbound(rx: &mut mpsc::Receiver<SignalPacket>) -> SignalPacket {

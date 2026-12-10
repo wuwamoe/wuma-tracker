@@ -49,7 +49,7 @@ pub trait ProcessBackend {
     fn poll(&mut self, offsets: &[WuwaOffset]) -> Result<PlayerInfo, NativeError>;
 
     /// UI에 표시할 진단 라벨 (어떤 오프셋/방식으로 값을 찾았는지)
-    fn diagnostics(&self) -> String;
+    fn label(&self) -> String;
 }
 
 #[cfg(test)]

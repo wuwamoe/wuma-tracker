@@ -70,8 +70,8 @@ impl SignalingHandler {
         let (unbounded_tx, unbounded_rx) = futures_mpsc::unbounded();
         let write_task = tokio::spawn(unbounded_rx.map(Ok).forward(ws_sender));
 
-        let sh_pm_tx = self.sh_pm_tx.clone();
-        let switching_table = self.switching_table.clone();
+        let inbound_tx = self.inbound_tx.clone();
+        let routes = self.routes.clone();
         let ping_tx = unbounded_tx.clone();
 
         let read_task = tokio::spawn(async move {
@@ -105,18 +105,18 @@ impl SignalingHandler {
                                                 "[External] New peer '{}' registered.",
                                                 client_id
                                             );
-                                            switching_table
+                                            routes
                                                 .lock()
                                                 .await
                                                 .insert(client_id.clone(), WsRouteInfo::External);
                                         }
                                         RtcSignal::PeerLeft => {
                                             log::info!("[External] Peer '{}' left.", client_id);
-                                            switching_table.lock().await.remove(&client_id);
+                                            routes.lock().await.remove(&client_id);
                                         }
                                         _ => {}
                                     }
-                                    if sh_pm_tx.send(packet).await.is_err() {
+                                    if inbound_tx.send(packet).await.is_err() {
                                         break;
                                     }
                                 }

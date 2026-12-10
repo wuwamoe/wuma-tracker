@@ -32,14 +32,14 @@ const DATA_CHANNEL_LABEL: &str = "data";
 
 pub(crate) struct PeerManager {
     peers: HashMap<String, ManagedPeer>,
-    pm_sh_tx: mpsc::Sender<SignalPacket>,
+    outbound_tx: mpsc::Sender<SignalPacket>,
 }
 
 impl PeerManager {
-    pub fn new(pm_sh_tx: mpsc::Sender<SignalPacket>) -> Self {
+    pub fn new(outbound_tx: mpsc::Sender<SignalPacket>) -> Self {
         Self {
             peers: HashMap::new(),
-            pm_sh_tx,
+            outbound_tx,
         }
     }
 
@@ -88,7 +88,7 @@ impl PeerManager {
             to: client_id.clone(),
             msg: RtcSignal::LocalOffer,
         };
-        if let Err(e) = self.pm_sh_tx.send(signal).await {
+        if let Err(e) = self.outbound_tx.send(signal).await {
             log::error!("[{}] Failed to send Local Offer message: {}", client_id, e);
         }
         Ok(())
@@ -109,12 +109,12 @@ impl PeerManager {
         let pc = Arc::new(api.new_peer_connection(config).await?);
 
         // 1. ICE Candidate 생성을 감지하는 핸들러를 등록합니다.
-        // PeerManager의 송신 채널(pm_sh_tx)을 클론하여 핸들러 내부에서 사용합니다.
-        let pm_sh_tx = self.pm_sh_tx.clone();
+        // PeerManager의 송신 채널(outbound_tx)을 클론하여 핸들러 내부에서 사용합니다.
+        let outbound_tx = self.outbound_tx.clone();
         let client_id_clone = client_id.clone();
         pc.on_ice_candidate(Box::new(move |candidate: Option<RTCIceCandidate>| {
             // pm_sh_tx와 client_id의 소유권을 핸들러로 이동시킵니다.
-            let pm_sh_tx = pm_sh_tx.clone();
+            let outbound_tx = outbound_tx.clone();
             let client_id = client_id_clone.clone();
             Box::pin(async move {
                 if let Some(candidate) = candidate {
@@ -126,7 +126,7 @@ impl PeerManager {
                                 to: client_id.clone(),
                                 msg: RtcSignal::IceCandidate(candidate_init),
                             };
-                            if let Err(e) = pm_sh_tx.send(signal).await {
+                            if let Err(e) = outbound_tx.send(signal).await {
                                 log::error!("[{}] Failed to send ICE candidate: {}", client_id, e);
                             }
                         }
@@ -146,7 +146,7 @@ impl PeerManager {
         let offer = pc.create_offer(None).await?;
         pc.set_local_description(offer.clone()).await?;
 
-        self.pm_sh_tx
+        self.outbound_tx
             .send(SignalPacket {
                 from: SERVER_ID.to_string(),
                 to: client_id.clone(),
@@ -192,7 +192,7 @@ impl PeerManager {
                         to: client_id.clone(),
                         msg: RtcSignal::Data(message.clone()),
                     };
-                    if let Err(e) = self.pm_sh_tx.send(packet).await {
+                    if let Err(e) = self.outbound_tx.send(packet).await {
                         log::warn!(
                             "[{}] WebSocket send error, but continuing broadcast: {}",
                             client_id,

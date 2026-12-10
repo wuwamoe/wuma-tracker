@@ -87,7 +87,7 @@ pub fn scan_game_candidates() -> Vec<String> {
 }
 
 /// 게임을 실행만 하고 바로 놓아준다(fire-and-forget). attach는 항상 이름 기반으로
-/// 별도 수행되므로(`RtcSupervisor::attach_process`), 여기서는 프로세스 핸들을
+/// 별도 수행되므로(`Supervisor::attach_process`), 여기서는 프로세스 핸들을
 /// 붙잡아 둘 필요가 없다.
 #[cfg(windows)]
 pub fn spawn_game(path: &str, args: Option<&str>) -> Result<()> {

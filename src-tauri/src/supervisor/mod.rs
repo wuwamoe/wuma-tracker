@@ -83,27 +83,27 @@ struct CollectorState {
     cancel: Option<CancellationToken>,
 }
 
-pub struct RtcSupervisor {
+pub struct Supervisor {
     signaling_handler: SignalingHandler,
     peer_manager: PeerManager,
     collector_state: CollectorState,
     offsets: Arc<Mutex<Option<TrackerConfig>>>,
-    sh_pm_rx: mpsc::Receiver<SignalPacket>,
+    inbound_rx: mpsc::Receiver<SignalPacket>,
     collector_rx: mpsc::Receiver<CollectorMessage>,
     // (url, attempt_count) — 외부 연결 자동 재연결 채널
     reconnect_tx: mpsc::Sender<(String, u32)>,
     reconnect_rx: mpsc::Receiver<(String, u32)>,
 }
 
-impl RtcSupervisor {
+impl Supervisor {
     pub fn new(offsets: Arc<Mutex<Option<TrackerConfig>>>) -> Self {
-        let (sh_pm_tx, sh_pm_rx) = mpsc::channel(128);
-        let (pm_sh_tx, pm_sh_rx) = mpsc::channel(128);
+        let (inbound_tx, inbound_rx) = mpsc::channel(128);
+        let (outbound_tx, outbound_rx) = mpsc::channel(128);
         let (_collector_tx, collector_rx) = mpsc::channel(128);
         let (reconnect_tx, reconnect_rx) = mpsc::channel(4);
 
-        let signaling_handler = SignalingHandler::new(sh_pm_tx, pm_sh_rx);
-        let peer_manager = PeerManager::new(pm_sh_tx);
+        let signaling_handler = SignalingHandler::new(inbound_tx, outbound_rx);
+        let peer_manager = PeerManager::new(outbound_tx);
 
         Self {
             signaling_handler,
@@ -113,7 +113,7 @@ impl RtcSupervisor {
                 cancel: None,
             },
             offsets,
-            sh_pm_rx,
+            inbound_rx,
             collector_rx,
             reconnect_tx,
             reconnect_rx,
@@ -152,7 +152,7 @@ impl RtcSupervisor {
                     break;
                 }
 
-                Some(event) = self.sh_pm_rx.recv() => {
+                Some(event) = self.inbound_rx.recv() => {
                     log::debug!("Supervisor received event: {:?}", event);
                     let client_id = event.from.clone();
                     let result = match event.msg {
@@ -203,12 +203,12 @@ impl RtcSupervisor {
                                 app_handle.exit(0);
                             }
                         }
-                        CollectorMessage::TemporalError(e) => {
+                        CollectorMessage::TransientError(e) => {
                             if let Err(e) = app_handle.emit(crate::events::EVENT_TRACKER_ERROR, e.clone()) {
                                 log::error!("Error sending collector error to frontend: {}", e);
                             }
                         }
-                        CollectorMessage::OffsetFound(name) => {
+                        CollectorMessage::BackendLabel(name) => {
                             log::info!("Successfully found and locked onto offset: {}", name);
                             app_state::mutate_global_state(&app_handle, |s| s.active_offset_name = Some(name.clone()));
                         }

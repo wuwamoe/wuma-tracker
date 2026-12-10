@@ -65,7 +65,7 @@ impl ProcessBackend for WinProcDriver {
         call_driver_get_location()
     }
 
-    fn diagnostics(&self) -> String {
+    fn label(&self) -> String {
         "driver".to_string()
     }
 }

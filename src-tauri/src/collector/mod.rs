@@ -19,9 +19,9 @@ use tokio_util::sync::CancellationToken;
 
 pub enum CollectorMessage {
     Data(PlayerInfo),
-    TemporalError(String),
+    TransientError(String),
     Terminated,
-    OffsetFound(String),
+    BackendLabel(String),
 }
 
 /// OS별 게임 프로세스 래퍼.
@@ -69,7 +69,7 @@ pub async fn collection_loop(
                     message: "오프셋 데이터를 불러오는 중입니다...".to_string(),
                 }),
             };
-            let diagnostics = collector.proc.diagnostics();
+            let diagnostics = collector.proc.label();
             (result, diagnostics)
         };
 
@@ -78,7 +78,7 @@ pub async fn collection_loop(
                 last_error_emit = None;
                 if reported_offset.as_deref() != Some(diagnostics.as_str()) {
                     if pm_tx
-                        .send(CollectorMessage::OffsetFound(diagnostics.clone()))
+                        .send(CollectorMessage::BackendLabel(diagnostics.clone()))
                         .await
                         .is_err()
                     {
@@ -109,7 +109,7 @@ pub async fn collection_loop(
                     last_error_emit = Some(std::time::Instant::now());
                     log::warn!("collect: {}", e);
                     if pm_tx
-                        .send(CollectorMessage::TemporalError(
+                        .send(CollectorMessage::TransientError(
                             e.user_message().to_string(),
                         ))
                         .await

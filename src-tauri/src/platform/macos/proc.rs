@@ -436,7 +436,7 @@ impl ProcessBackend for MacProc {
         )
     }
 
-    fn diagnostics(&self) -> String {
+    fn label(&self) -> String {
         format!("{:X}", self.gworld_symbol_addr)
     }
 }
