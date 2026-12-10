@@ -8,12 +8,12 @@ use axum::response::IntoResponse;
 use axum::routing::get;
 use futures::channel::mpsc as futures_mpsc;
 use futures::{SinkExt, StreamExt};
-use tokio::time::timeout;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::AppHandle;
 use tokio::sync::{Mutex, mpsc};
+use tokio::time::timeout;
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message as TungsteniteMessage;
 use tokio_util::sync::CancellationToken;
@@ -57,7 +57,9 @@ impl SignalingHandler {
         port: u16,
     ) -> Result<(), String> {
         if let Some(cancel) = self.server_cancel.take() {
-            log::info!("Restarting signaling server. Sending shutdown signal to the old instance...");
+            log::info!(
+                "Restarting signaling server. Sending shutdown signal to the old instance..."
+            );
             cancel.cancel();
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
@@ -132,7 +134,10 @@ impl SignalingHandler {
             .await
             .map_err(|e| format!("외부 시그널링 서버 연결 실패: {}", e))?;
 
-        log::info!("Successfully connected to external signaling server: {}", url);
+        log::info!(
+            "Successfully connected to external signaling server: {}",
+            url
+        );
 
         let (ws_sender, mut ws_receiver) = ws_stream.split();
         let (unbounded_tx, unbounded_rx) = futures_mpsc::unbounded();
@@ -152,7 +157,10 @@ impl SignalingHandler {
                             break;
                         }
                         log::debug!("[External] {}초 비활성 → Ping 전송", PING_INTERVAL_SECS);
-                        if ping_tx.unbounded_send(TungsteniteMessage::Ping(vec![].into())).is_err() {
+                        if ping_tx
+                            .unbounded_send(TungsteniteMessage::Ping(vec![].into()))
+                            .is_err()
+                        {
                             log::error!("[External] Ping 전송 실패: 연결 종료");
                             break;
                         }
@@ -166,8 +174,14 @@ impl SignalingHandler {
                                     let client_id = packet.from.clone();
                                     match packet.msg {
                                         RtcSignal::NewPeer => {
-                                            log::info!("[External] New peer '{}' registered.", client_id);
-                                            switching_table.lock().await.insert(client_id.clone(), WsRouteInfo::External);
+                                            log::info!(
+                                                "[External] New peer '{}' registered.",
+                                                client_id
+                                            );
+                                            switching_table
+                                                .lock()
+                                                .await
+                                                .insert(client_id.clone(), WsRouteInfo::External);
                                         }
                                         RtcSignal::PeerLeft => {
                                             log::info!("[External] Peer '{}' left.", client_id);
@@ -216,7 +230,12 @@ impl SignalingHandler {
             // 의도적 종료(cancel)가 아닌 경우에만 자동 재연결 시도
             if !cancel_for_task.is_cancelled() && attempt < MAX_RECONNECT_ATTEMPTS {
                 let delay = std::cmp::min(5 * 2u64.pow(attempt), 60);
-                log::info!("[External] {}초 후 재연결 시도 ({}/{})", delay, attempt + 1, MAX_RECONNECT_ATTEMPTS);
+                log::info!(
+                    "[External] {}초 후 재연결 시도 ({}/{})",
+                    delay,
+                    attempt + 1,
+                    MAX_RECONNECT_ATTEMPTS
+                );
                 tokio::select! {
                     _ = tokio::time::sleep(Duration::from_secs(delay)) => {
                         let _ = reconnect_tx.send((url, attempt + 1)).await;
@@ -360,12 +379,17 @@ mod tests {
     use super::*;
     use crate::peer_manager::PeerManager;
     use crate::types::PlayerInfo;
-    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
     use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 
     const WAIT: Duration = Duration::from_secs(2);
 
-    async fn setup() -> (SignalingHandler, PeerManager, mpsc::Receiver<SignalPacket>, String) {
+    async fn setup() -> (
+        SignalingHandler,
+        PeerManager,
+        mpsc::Receiver<SignalPacket>,
+        String,
+    ) {
         let (sh_pm_tx, sh_pm_rx) = mpsc::channel(128);
         let (pm_sh_tx, pm_sh_rx) = mpsc::channel(128);
         let mut handler = SignalingHandler::new(sh_pm_tx, pm_sh_rx);
@@ -379,15 +403,24 @@ mod tests {
     }
 
     async fn next_inbound(rx: &mut mpsc::Receiver<SignalPacket>) -> SignalPacket {
-        timeout(WAIT, rx.recv()).await.expect("inbound timeout").expect("channel closed")
+        timeout(WAIT, rx.recv())
+            .await
+            .expect("inbound timeout")
+            .expect("channel closed")
     }
 
     async fn next_text<S>(ws: &mut S) -> String
     where
-        S: StreamExt<Item = Result<TungsteniteMessage, tokio_tungstenite::tungstenite::Error>> + Unpin,
+        S: StreamExt<Item = Result<TungsteniteMessage, tokio_tungstenite::tungstenite::Error>>
+            + Unpin,
     {
         loop {
-            match timeout(WAIT, ws.next()).await.expect("frame timeout").unwrap().unwrap() {
+            match timeout(WAIT, ws.next())
+                .await
+                .expect("frame timeout")
+                .unwrap()
+                .unwrap()
+            {
                 TungsteniteMessage::Text(t) => return t.to_string(),
                 _ => continue,
             }
@@ -407,11 +440,22 @@ mod tests {
         let client_id = hello.from;
 
         // The supervisor answers with a local offer: a bare RtcSignal frame.
-        peers.handle_new_local_client(client_id.clone()).await.unwrap();
+        peers
+            .handle_new_local_client(client_id.clone())
+            .await
+            .unwrap();
         assert_eq!(next_text(&mut ws).await, r#"{"type":"local-offer"}"#);
 
         // Position samples arrive as data frames.
-        let info = PlayerInfo { x: 1.0, y: 2.0, z: 3.0, pitch: 0.0, yaw: 0.0, roll: 0.0, world: None };
+        let info = PlayerInfo {
+            x: 1.0,
+            y: 2.0,
+            z: 3.0,
+            pitch: 0.0,
+            yaw: 0.0,
+            roll: 0.0,
+            world: None,
+        };
         peers.broadcast_data(&info).await.unwrap();
         assert_eq!(
             next_text(&mut ws).await,
@@ -419,9 +463,12 @@ mod tests {
         );
 
         // A Close frame produces PeerLeft for the same client.
-        ws.close(Some(CloseFrame { code: CloseCode::Normal, reason: "".into() }))
-            .await
-            .unwrap();
+        ws.close(Some(CloseFrame {
+            code: CloseCode::Normal,
+            reason: "".into(),
+        }))
+        .await
+        .unwrap();
         let bye = next_inbound(&mut inbound).await;
         assert!(matches!(bye.msg, RtcSignal::PeerLeft));
         assert_eq!(bye.from, client_id);
@@ -437,7 +484,10 @@ mod tests {
     async fn packet_to_unknown_client_is_dropped() {
         let (_handler, mut peers, mut inbound, addr) = setup().await;
         // A local peer the router has never seen: its LocalOffer has no route.
-        peers.handle_new_local_client("nobody".to_string()).await.unwrap();
+        peers
+            .handle_new_local_client("nobody".to_string())
+            .await
+            .unwrap();
 
         // The router keeps working for a real client afterwards.
         let (mut ws, _) = connect_async(format!("ws://{}/", addr)).await.unwrap();
@@ -446,4 +496,3 @@ mod tests {
         assert_eq!(next_text(&mut ws).await, r#"{"type":"local-offer"}"#);
     }
 }
-

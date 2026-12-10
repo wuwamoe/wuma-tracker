@@ -122,15 +122,27 @@ mod tests {
 
     #[test]
     fn build_launch_args_presets() {
-        assert_eq!(build_launch_args(Some("sd"), None).as_deref(), Some("-krqlv=sd"));
-        assert_eq!(build_launch_args(Some("hd"), None).as_deref(), Some("-krqlv=hd"));
-        assert_eq!(build_launch_args(Some("uhd"), None).as_deref(), Some("-krqlv=uhd"));
+        assert_eq!(
+            build_launch_args(Some("sd"), None).as_deref(),
+            Some("-krqlv=sd")
+        );
+        assert_eq!(
+            build_launch_args(Some("hd"), None).as_deref(),
+            Some("-krqlv=hd")
+        );
+        assert_eq!(
+            build_launch_args(Some("uhd"), None).as_deref(),
+            Some("-krqlv=uhd")
+        );
     }
 
     #[test]
     fn build_launch_args_drops_unknown_preset() {
         assert_eq!(build_launch_args(Some("4k"), None), None);
-        assert_eq!(build_launch_args(Some(""), Some("-foo")).as_deref(), Some("-foo"));
+        assert_eq!(
+            build_launch_args(Some(""), Some("-foo")).as_deref(),
+            Some("-foo")
+        );
     }
 
     #[test]
@@ -145,7 +157,10 @@ mod tests {
     fn build_launch_args_blank_and_empty() {
         assert_eq!(build_launch_args(None, None), None);
         assert_eq!(build_launch_args(None, Some("   ")), None);
-        assert_eq!(build_launch_args(Some("uhd"), Some("  ")).as_deref(), Some("-krqlv=uhd"));
+        assert_eq!(
+            build_launch_args(Some("uhd"), Some("  ")).as_deref(),
+            Some("-krqlv=uhd")
+        );
     }
 
     #[test]

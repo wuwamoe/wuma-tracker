@@ -21,14 +21,14 @@ use winapi::um::winnt::{
     SERVICE_ERROR_NORMAL, SERVICE_KERNEL_DRIVER,
 };
 use winapi::um::winreg::{
-    RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY_LOCAL_MACHINE,
+    HKEY_LOCAL_MACHINE, RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW,
 };
 use winapi::um::winsvc::{
     CloseServiceHandle, ControlService, CreateServiceW, DeleteService, OpenSCManagerW,
-    OpenServiceW, QueryServiceConfigW, QueryServiceStatus, StartServiceW, QUERY_SERVICE_CONFIGW,
-    SC_HANDLE, SC_MANAGER_CONNECT, SC_MANAGER_CREATE_SERVICE, SERVICE_CONTROL_STOP,
-    SERVICE_QUERY_CONFIG, SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_START, SERVICE_STATUS,
-    SERVICE_STOP, SERVICE_STOPPED,
+    OpenServiceW, QUERY_SERVICE_CONFIGW, QueryServiceConfigW, QueryServiceStatus, SC_HANDLE,
+    SC_MANAGER_CONNECT, SC_MANAGER_CREATE_SERVICE, SERVICE_CONTROL_STOP, SERVICE_QUERY_CONFIG,
+    SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_START, SERVICE_STATUS, SERVICE_STOP,
+    SERVICE_STOPPED, StartServiceW,
 };
 
 const SERVICE_NAME: &str = "WumaDisplayService";
@@ -112,7 +112,11 @@ fn diagnose(
 ) -> Option<String> {
     // 1. 드라이버 파일
     let Some(sys_path) = sys_path.filter(|p| p.is_file()) else {
-        steps.push(step("드라이버 파일", false, "설치 폴더에 WumaDisplayService.sys가 없음"));
+        steps.push(step(
+            "드라이버 파일",
+            false,
+            "설치 폴더에 WumaDisplayService.sys가 없음",
+        ));
         return Some(
             "드라이버 파일이 없습니다. 백신이 격리했을 수 있습니다. \
              백신 격리함(Windows 보안 → 보호 기록)을 확인하고 트래커를 다시 설치해 주세요."
@@ -120,14 +124,22 @@ fn diagnose(
         );
     };
     let size = std::fs::metadata(sys_path).map(|m| m.len()).unwrap_or(0);
-    steps.push(step("드라이버 파일", true, &format!("있음 ({} bytes)", size)));
+    steps.push(step(
+        "드라이버 파일",
+        true,
+        &format!("있음 ({} bytes)", size),
+    ));
 
     let scm = Scm::open(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE)
         .or_else(|_| Scm::open(SC_MANAGER_CONNECT));
     let scm = match scm {
         Ok(scm) => scm,
         Err(code) => {
-            steps.push(step("서비스 관리자", false, &format!("열기 실패 (오류 {})", code)));
+            steps.push(step(
+                "서비스 관리자",
+                false,
+                &format!("열기 실패 (오류 {})", code),
+            ));
             return Some(format!(
                 "Windows 서비스 관리자에 접근하지 못했습니다 (오류 {}). \
                  트래커를 관리자 권한으로 실행했는지 확인해 주세요.",
@@ -145,7 +157,11 @@ fn diagnose(
             if path_ok && enabled {
                 steps.push(step("서비스 등록", true, "정상"));
             } else {
-                let why = if !path_ok { "경로 불일치" } else { "비활성화됨" };
+                let why = if !path_ok {
+                    "경로 불일치"
+                } else {
+                    "비활성화됨"
+                };
                 match scm.recreate(sys_path) {
                     Ok(()) => {
                         steps.push(step("서비스 등록", true, &format!("{} → 다시 등록함", why)));
@@ -172,7 +188,11 @@ fn diagnose(
                 fixed.push("드라이버 서비스 새로 등록".to_string());
             }
             Err(code) => {
-                steps.push(step("서비스 등록", false, &format!("없음, 등록 실패 (오류 {})", code)));
+                steps.push(step(
+                    "서비스 등록",
+                    false,
+                    &format!("없음, 등록 실패 (오류 {})", code),
+                ));
                 return Some(format!(
                     "드라이버 서비스를 등록하지 못했습니다 (오류 {}). 트래커를 다시 설치해 주세요.",
                     code
@@ -180,8 +200,15 @@ fn diagnose(
             }
         },
         Err(code) => {
-            steps.push(step("서비스 등록", false, &format!("조회 실패 (오류 {})", code)));
-            return Some(format!("드라이버 서비스 정보를 읽지 못했습니다 (오류 {}).", code));
+            steps.push(step(
+                "서비스 등록",
+                false,
+                &format!("조회 실패 (오류 {})", code),
+            ));
+            return Some(format!(
+                "드라이버 서비스 정보를 읽지 못했습니다 (오류 {}).",
+                code
+            ));
         }
     }
 
@@ -194,11 +221,19 @@ fn diagnose(
             steps.push(step(
                 "서비스 시작",
                 true,
-                if started { "멈춰 있었음 → 시작함" } else { "실행 중" },
+                if started {
+                    "멈춰 있었음 → 시작함"
+                } else {
+                    "실행 중"
+                },
             ));
         }
         Err(code) => {
-            steps.push(step("서비스 시작", false, &format!("시작 실패 (오류 {})", code)));
+            steps.push(step(
+                "서비스 시작",
+                false,
+                &format!("시작 실패 (오류 {})", code),
+            ));
             return Some(start_failure_verdict(code, blockers));
         }
     }
@@ -216,7 +251,11 @@ fn diagnose(
             None
         }
         Err(ERROR_ACCESS_DENIED) => {
-            steps.push(step("드라이버 연결", false, "다른 프로그램이 사용 중 (오류 5)"));
+            steps.push(step(
+                "드라이버 연결",
+                false,
+                "다른 프로그램이 사용 중 (오류 5)",
+            ));
             Some(
                 "드라이버는 실행 중이지만 다른 프로그램이 이미 연결해 있습니다. \
                  트래커가 두 개 이상 켜져 있지 않은지 작업 관리자에서 확인해 주세요."
@@ -224,7 +263,11 @@ fn diagnose(
             )
         }
         Err(code) => {
-            steps.push(step("드라이버 연결", false, &format!("열기 실패 (오류 {})", code)));
+            steps.push(step(
+                "드라이버 연결",
+                false,
+                &format!("열기 실패 (오류 {})", code),
+            ));
             Some(format!(
                 "드라이버는 실행 중이지만 연결하지 못했습니다 (오류 {}). 진단 정보를 복사해 문의해 주세요.",
                 code
@@ -235,7 +278,11 @@ fn diagnose(
 
 fn start_failure_verdict(code: i32, blockers: &[Blocker]) -> String {
     // 설치만 돼 있고 멈춰 있는 구성요소는 로드를 막을 수 없으므로 실행 중인 것만 탓한다.
-    let running: Vec<&str> = blockers.iter().filter(|b| b.running).map(|b| b.label).collect();
+    let running: Vec<&str> = blockers
+        .iter()
+        .filter(|b| b.running)
+        .map(|b| b.label)
+        .collect();
 
     if code == ERROR_ACCESS_DENIED {
         return "드라이버를 시작할 권한이 없습니다 (오류 5). 트래커를 관리자 권한으로 실행해 주세요."
@@ -290,7 +337,12 @@ fn render_report(
     out.push_str(&format!("결론: {}\n", verdict));
     out.push_str("\n단계:\n");
     for s in steps {
-        out.push_str(&format!("- [{}] {}: {}\n", if s.ok { "OK" } else { "실패" }, s.name, s.detail));
+        out.push_str(&format!(
+            "- [{}] {}: {}\n",
+            if s.ok { "OK" } else { "실패" },
+            s.name,
+            s.detail
+        ));
     }
     if !fixed.is_empty() {
         out.push_str("\n자동 조치:\n");
@@ -333,7 +385,10 @@ fn normalize_image_path(p: &str) -> String {
 }
 
 fn wide(s: &str) -> Vec<u16> {
-    OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    OsStr::new(s)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 fn last_error() -> i32 {
@@ -485,7 +540,10 @@ fn find_blockers() -> Vec<Blocker> {
     let mut found = Vec::new();
     for (label, prefix) in KNOWN_BLOCKERS {
         let prefix_lc = prefix.to_lowercase();
-        for name in names.iter().filter(|n| n.to_lowercase().starts_with(&prefix_lc)) {
+        for name in names
+            .iter()
+            .filter(|n| n.to_lowercase().starts_with(&prefix_lc))
+        {
             let running = scm
                 .as_ref()
                 .and_then(|s| s.state(name))
@@ -584,7 +642,11 @@ fn reg_string(path: &str, value: &str) -> Option<String> {
         return None;
     }
     let chars = (len as usize / 2).min(buf.len());
-    Some(String::from_utf16_lossy(&buf[..chars]).trim_end_matches('\0').to_string())
+    Some(
+        String::from_utf16_lossy(&buf[..chars])
+            .trim_end_matches('\0')
+            .to_string(),
+    )
 }
 
 fn windows_build() -> String {
@@ -614,7 +676,11 @@ mod tests {
     use super::*;
 
     fn blocker(label: &'static str, running: bool) -> Blocker {
-        Blocker { label, service: "svc".into(), running }
+        Blocker {
+            label,
+            service: "svc".into(),
+            running,
+        }
     }
 
     #[test]
@@ -632,23 +698,47 @@ mod tests {
 
     #[test]
     fn start_failure_verdicts() {
-        assert!(start_failure_verdict(5, &[blocker("X", true)]).starts_with("드라이버를 시작할 권한이 없습니다 (오류 5)"));
-        assert!(start_failure_verdict(577, &[]).starts_with("Windows가 드라이버 로드를 막았습니다 (오류 577)"));
-        assert!(start_failure_verdict(1275, &[]).starts_with("Windows가 드라이버 로드를 막았습니다 (오류 1275)"));
-        assert!(start_failure_verdict(2, &[blocker("360 Total Security", true)])
-            .starts_with("360 Total Security이(가) 드라이버 로드를 막고 있는 것으로 보입니다 (오류 2)"));
+        assert!(
+            start_failure_verdict(5, &[blocker("X", true)])
+                .starts_with("드라이버를 시작할 권한이 없습니다 (오류 5)")
+        );
+        assert!(
+            start_failure_verdict(577, &[])
+                .starts_with("Windows가 드라이버 로드를 막았습니다 (오류 577)")
+        );
+        assert!(
+            start_failure_verdict(1275, &[])
+                .starts_with("Windows가 드라이버 로드를 막았습니다 (오류 1275)")
+        );
+        assert!(
+            start_failure_verdict(2, &[blocker("360 Total Security", true)]).starts_with(
+                "360 Total Security이(가) 드라이버 로드를 막고 있는 것으로 보입니다 (오류 2)"
+            )
+        );
         // Installed but stopped is not blamed.
-        assert!(start_failure_verdict(2, &[blocker("360 Total Security", false)])
-            .starts_with("드라이버를 시작하지 못했습니다 (오류 2)"));
+        assert!(
+            start_failure_verdict(2, &[blocker("360 Total Security", false)])
+                .starts_with("드라이버를 시작하지 못했습니다 (오류 2)")
+        );
     }
 
     /// The Windows build and HVCI lines read the live registry, so they are
     /// masked.
     #[test]
     fn render_report_snapshot() {
-        let steps = vec![step("드라이버 파일", true, "있음 (1 bytes)"), step("서비스 시작", false, "시작 실패 (오류 2)")];
+        let steps = vec![
+            step("드라이버 파일", true, "있음 (1 bytes)"),
+            step("서비스 시작", false, "시작 실패 (오류 2)"),
+        ];
         let fixed = vec!["드라이버 서비스 새로 등록".to_string()];
-        let text = render_report("9.9.9", false, "결론 문장", &steps, &fixed, &[blocker("FACEIT Anti-Cheat", false)]);
+        let text = render_report(
+            "9.9.9",
+            false,
+            "결론 문장",
+            &steps,
+            &fixed,
+            &[blocker("FACEIT Anti-Cheat", false)],
+        );
         let masked: Vec<String> = text
             .lines()
             .map(|l| {

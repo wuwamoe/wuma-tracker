@@ -1,8 +1,8 @@
+use crate::offsets::TrackerConfig;
+use anyhow::{Context, Result, anyhow};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use crate::offsets::TrackerConfig;
-use anyhow::{Result, Context, anyhow};
 use tauri::{Emitter, Manager};
 use tokio::sync::Mutex;
 
@@ -22,7 +22,10 @@ fn get_remote_urls() -> Vec<&'static str> {
     urls
 }
 
-pub async fn start_offset_loading(app_handle: tauri::AppHandle, target: Arc<Mutex<Option<TrackerConfig>>>) {
+pub async fn start_offset_loading(
+    app_handle: tauri::AppHandle,
+    target: Arc<Mutex<Option<TrackerConfig>>>,
+) {
     match load_offsets(&app_handle).await {
         Ok(config) => {
             log::info!(
@@ -33,7 +36,8 @@ pub async fn start_offset_loading(app_handle: tauri::AppHandle, target: Arc<Mute
             *target.lock().await = Some(config);
         }
         Err(_) => {
-            let error_message = String::from("오프셋 로딩 실패! 인터넷 연결을 확인하고, 관리자에게 문의하세요.");
+            let error_message =
+                String::from("오프셋 로딩 실패! 인터넷 연결을 확인하고, 관리자에게 문의하세요.");
             if let Err(emit_err) = app_handle.emit("report-error-toast", error_message) {
                 log::error!("Failed to emit error to frontend: {}", emit_err);
             }
@@ -42,8 +46,7 @@ pub async fn start_offset_loading(app_handle: tauri::AppHandle, target: Arc<Mute
 }
 
 pub async fn load_offsets(app_handle: &tauri::AppHandle) -> Result<TrackerConfig> {
-    let cache_path = app_handle.path().app_config_dir()?
-        .join(CACHE_FILE);
+    let cache_path = app_handle.path().app_config_dir()?.join(CACHE_FILE);
 
     match fetch_from_remotes().await {
         Ok(config) => {
@@ -83,7 +86,9 @@ async fn fetch_from_remotes() -> Result<TrackerConfig> {
         }
     }
 
-    Err(anyhow!("모든 원격 저장소로부터 데이터를 가져오지 못했습니다."))
+    Err(anyhow!(
+        "모든 원격 저장소로부터 데이터를 가져오지 못했습니다."
+    ))
 }
 
 fn save_cache(path: &PathBuf, config: &TrackerConfig) -> Result<()> {

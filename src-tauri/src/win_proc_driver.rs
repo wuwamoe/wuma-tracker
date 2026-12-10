@@ -17,7 +17,7 @@
 use std::mem;
 use std::path::PathBuf;
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use winapi::um::{
     fileapi::{CreateFileW, OPEN_EXISTING},
     handleapi::{CloseHandle, INVALID_HANDLE_VALUE},
@@ -29,9 +29,11 @@ use crate::offsets::WuwaOffset;
 use crate::process_backend::ProcessBackend;
 use crate::types::NativeError;
 
+// rustfmt would follow #[path] and reformat the frozen driver file.
+#[rustfmt::skip]
 #[path = "../../driver/shared/ioctls.rs"]
 mod ioctls;
-use ioctls::{GetLocationResponse, DEVICE_NAME, IOCTL_GET_LOCATION, WORLD_NAME_LEN};
+use ioctls::{DEVICE_NAME, GetLocationResponse, IOCTL_GET_LOCATION, WORLD_NAME_LEN};
 
 const STAGE_DRIVER_UNAVAILABLE: u8 = 0xFF;
 const STAGE_TARGET_MISSING: u8 = 0xFE;
@@ -130,7 +132,10 @@ fn call_driver_get_location() -> Result<crate::types::PlayerInfo, NativeError> {
 
 /// 드라이버가 NUL로 채운 ASCII만 넣어 준다. 비어 있으면 이름을 못 읽은 것이고, 좌표는 그대로 유효하다.
 fn decode_world_name(world_name: &[u8; WORLD_NAME_LEN]) -> Option<String> {
-    let name_len = world_name.iter().position(|&c| c == 0).unwrap_or(WORLD_NAME_LEN);
+    let name_len = world_name
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(WORLD_NAME_LEN);
     std::str::from_utf8(&world_name[..name_len])
         .ok()
         .filter(|name| !name.is_empty())
@@ -187,7 +192,7 @@ fn open_driver() -> Result<winapi::um::winnt::HANDLE, NativeError> {
 fn find_pid_by_name(name: &str) -> Option<u32> {
     use std::ffi::CStr;
     use winapi::um::tlhelp32::{
-        CreateToolhelp32Snapshot, Process32First, Process32Next, PROCESSENTRY32, TH32CS_SNAPPROCESS,
+        CreateToolhelp32Snapshot, PROCESSENTRY32, Process32First, Process32Next, TH32CS_SNAPPROCESS,
     };
 
     unsafe {
@@ -250,7 +255,10 @@ mod tests {
         buf[..11].copy_from_slice(b"AkiWorld_WP");
         assert_eq!(decode_world_name(&buf).as_deref(), Some("AkiWorld_WP"));
         let full = [b'A'; WORLD_NAME_LEN];
-        assert_eq!(decode_world_name(&full).map(|s| s.len()), Some(WORLD_NAME_LEN));
+        assert_eq!(
+            decode_world_name(&full).map(|s| s.len()),
+            Some(WORLD_NAME_LEN)
+        );
         let mut bad = [0u8; WORLD_NAME_LEN];
         bad[0] = 0xFF;
         assert_eq!(decode_world_name(&bad), None);
@@ -260,15 +268,39 @@ mod tests {
     /// today (WUMA-76). 0 never reaches this function in practice.
     #[test]
     fn describe_driver_stage_today_incl_unknown_9_and_10() {
-        assert_eq!(describe_driver_stage(0), "드라이버 체인 실패 (알 수 없는 stage=0)");
-        assert_eq!(describe_driver_stage(1), "메인 모듈 베이스 또는 World Anchor 탐색 실패");
+        assert_eq!(
+            describe_driver_stage(0),
+            "드라이버 체인 실패 (알 수 없는 stage=0)"
+        );
+        assert_eq!(
+            describe_driver_stage(1),
+            "메인 모듈 베이스 또는 World Anchor 탐색 실패"
+        );
         for s in 2..=7u8 {
-            assert_eq!(describe_driver_stage(s), format!("포인터 체인 {}단계 역참조 실패", s - 1));
+            assert_eq!(
+                describe_driver_stage(s),
+                format!("포인터 체인 {}단계 역참조 실패", s - 1)
+            );
         }
-        assert_eq!(describe_driver_stage(8), "좌표 트랜스폼(FTransform) 읽기 실패");
-        assert_eq!(describe_driver_stage(9), "드라이버 체인 실패 (알 수 없는 stage=9)");
-        assert_eq!(describe_driver_stage(10), "드라이버 체인 실패 (알 수 없는 stage=10)");
-        assert_eq!(describe_driver_stage(0xFE), "드라이버 체인 실패 (알 수 없는 stage=254)");
-        assert_eq!(describe_driver_stage(0xFF), "드라이버 체인 실패 (알 수 없는 stage=255)");
+        assert_eq!(
+            describe_driver_stage(8),
+            "좌표 트랜스폼(FTransform) 읽기 실패"
+        );
+        assert_eq!(
+            describe_driver_stage(9),
+            "드라이버 체인 실패 (알 수 없는 stage=9)"
+        );
+        assert_eq!(
+            describe_driver_stage(10),
+            "드라이버 체인 실패 (알 수 없는 stage=10)"
+        );
+        assert_eq!(
+            describe_driver_stage(0xFE),
+            "드라이버 체인 실패 (알 수 없는 stage=254)"
+        );
+        assert_eq!(
+            describe_driver_stage(0xFF),
+            "드라이버 체인 실패 (알 수 없는 stage=255)"
+        );
     }
 }

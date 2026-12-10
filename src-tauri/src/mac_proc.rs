@@ -442,7 +442,9 @@ impl ProcessBackend for MacProc {
 
 fn read_task_memory<T: Copy>(task: &MachTaskPort, address: u64) -> Result<T, NativeError> {
     task.read_memory::<T>(address)
-        .map_err(|e| NativeError::ValueReadError { message: e.to_string() })
+        .map_err(|e| NativeError::ValueReadError {
+            message: e.to_string(),
+        })
 }
 
 impl MachTaskPort {

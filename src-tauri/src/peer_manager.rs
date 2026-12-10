@@ -1,5 +1,5 @@
-use crate::types::{Peer, PlayerInfo, RtcSignal, SERVER_ID, SignalPacket, ManagedPeer};
-use anyhow::{bail, Context, Result};
+use crate::types::{ManagedPeer, Peer, PlayerInfo, RtcSignal, SERVER_ID, SignalPacket};
+use anyhow::{Context, Result, bail};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -28,7 +28,8 @@ impl PeerManager {
         let ManagedPeer::External(peer) = self.peers.get(&client_id).context(format!(
             "Received signal for non-existent peer: {}",
             client_id
-        ))? else {
+        ))?
+        else {
             bail!("Received signal for Local peer: {}", client_id);
         };
 
@@ -71,7 +72,7 @@ impl PeerManager {
         }
         Ok(())
     }
-    
+
     pub async fn handle_new_external_client(&mut self, client_id: String) -> Result<()> {
         let api = APIBuilder::new().build();
         let config = RTCConfiguration {
@@ -136,7 +137,8 @@ impl PeerManager {
             })
             .await?;
 
-        self.peers.insert(client_id, ManagedPeer::External(new_peer));
+        self.peers
+            .insert(client_id, ManagedPeer::External(new_peer));
         Ok(())
     }
 
@@ -174,7 +176,11 @@ impl PeerManager {
                         msg: RtcSignal::Data(message.clone()),
                     };
                     if let Err(e) = self.pm_sh_tx.send(packet).await {
-                        log::warn!("[{}] WebSocket send error, but continuing broadcast: {}", client_id, e);
+                        log::warn!(
+                            "[{}] WebSocket send error, but continuing broadcast: {}",
+                            client_id,
+                            e
+                        );
                     }
                 }
                 ManagedPeer::External(peer) => {

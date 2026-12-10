@@ -51,6 +51,9 @@ jobs:
       - name: cargo test
         working-directory: src-tauri
         run: cargo test --lib
+      - name: cargo fmt
+        working-directory: src-tauri
+        run: cargo fmt --check
 
   rust-macos:
     runs-on: macos-latest

@@ -40,7 +40,11 @@ async fn get_config_file(app_handle: AppHandle) -> Result<PathBuf> {
 }
 
 pub fn get_global_state(app_handle: &AppHandle) -> GlobalState {
-    app_handle.state::<TauriState>().global_state.borrow().clone()
+    app_handle
+        .state::<TauriState>()
+        .global_state
+        .borrow()
+        .clone()
 }
 
 pub fn set_global_state(app_handle: &AppHandle, value: GlobalState) {

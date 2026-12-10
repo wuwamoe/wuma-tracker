@@ -68,7 +68,11 @@ pub async fn collection_loop(
             Ok(loc) => {
                 last_error_emit = None;
                 if reported_offset.as_deref() != Some(diagnostics.as_str()) {
-                    if pm_tx.send(CollectorMessage::OffsetFound(diagnostics.clone())).await.is_err() {
+                    if pm_tx
+                        .send(CollectorMessage::OffsetFound(diagnostics.clone()))
+                        .await
+                        .is_err()
+                    {
                         log::info!("Collection loop exiting: no receiver");
                         break;
                     }
@@ -90,13 +94,15 @@ pub async fn collection_loop(
             // 그 외 모든 오류(드라이버 불가, 포인터 체인 실패 등)는 연결은 유지된
             // 채로의 일시적 오류로 간주한다 (5초에 1번만 전송).
             Err(e) => {
-                let should_emit = last_error_emit
-                    .map_or(true, |t| t.elapsed() >= Duration::from_secs(5));
+                let should_emit =
+                    last_error_emit.map_or(true, |t| t.elapsed() >= Duration::from_secs(5));
                 if should_emit {
                     last_error_emit = Some(std::time::Instant::now());
                     log::warn!("collect: {}", e);
                     if pm_tx
-                        .send(CollectorMessage::TemporalError(e.user_message().to_string()))
+                        .send(CollectorMessage::TemporalError(
+                            e.user_message().to_string(),
+                        ))
                         .await
                         .is_err()
                     {

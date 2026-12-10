@@ -1,8 +1,12 @@
-#[cfg(target_os = "macos")]
-mod mac_proc;
 #[cfg(test)]
 mod contract_tests;
+#[cfg(windows)]
+mod doctor;
+#[cfg(windows)]
+mod driver_service;
 mod game_launcher;
+#[cfg(target_os = "macos")]
+mod mac_proc;
 mod native_collector;
 mod offset_manager;
 mod offsets;
@@ -13,10 +17,6 @@ mod rtc_supervisor;
 mod signaling_handler;
 mod types;
 mod util;
-#[cfg(windows)]
-mod doctor;
-#[cfg(windows)]
-mod driver_service;
 #[cfg(windows)]
 mod win_proc_driver;
 
@@ -139,7 +139,10 @@ async fn launch_and_attach(app_handle: AppHandle, path: String) -> Result<(), St
         );
         let _ = util::write_config(
             app_handle.clone(),
-            LocalStorageConfig { game_path: Some(path.clone()), ..config },
+            LocalStorageConfig {
+                game_path: Some(path.clone()),
+                ..config
+            },
         )
         .await;
     }
@@ -148,7 +151,11 @@ async fn launch_and_attach(app_handle: AppHandle, path: String) -> Result<(), St
     let (resp_tx, resp_rx) = oneshot::channel();
     state
         .supervisor_tx
-        .send(SupervisorCommand::LaunchAndAttach(path, launch_args, resp_tx))
+        .send(SupervisorCommand::LaunchAndAttach(
+            path,
+            launch_args,
+            resp_tx,
+        ))
         .await
         .map_err(|e| format!("앱 내부 오류: {}", e))?;
 
@@ -205,15 +212,25 @@ fn init_logger() {
     use flexi_logger::{Cleanup, Criterion, FileSpec, Logger, Naming};
 
     #[cfg(windows)]
-    let log_dir = std::env::var_os("APPDATA")
-        .map(|d| std::path::PathBuf::from(d).join("com.wumadevs.wumatracker").join("logs"));
+    let log_dir = std::env::var_os("APPDATA").map(|d| {
+        std::path::PathBuf::from(d)
+            .join("com.wumadevs.wumatracker")
+            .join("logs")
+    });
 
     #[cfg(target_os = "macos")]
-    let log_dir = std::env::var_os("HOME")
-        .map(|d| std::path::PathBuf::from(d).join("Library").join("Logs").join("com.wumadevs.wumatracker"));
+    let log_dir = std::env::var_os("HOME").map(|d| {
+        std::path::PathBuf::from(d)
+            .join("Library")
+            .join("Logs")
+            .join("com.wumadevs.wumatracker")
+    });
 
     let file_spec = if let Some(dir) = log_dir {
-        FileSpec::default().directory(dir).basename("WumaTracker").suffix("log")
+        FileSpec::default()
+            .directory(dir)
+            .basename("WumaTracker")
+            .suffix("log")
     } else {
         FileSpec::default().basename("WumaTracker").suffix("log")
     };

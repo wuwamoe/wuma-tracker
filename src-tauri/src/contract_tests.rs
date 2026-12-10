@@ -6,10 +6,12 @@
 //! test pass; that needs the owner. Later restructure steps may only change
 //! the `use` lines of this file.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::offsets::TrackerConfig;
-use crate::types::{GlobalState, LocalStorageConfig, PlayerInfo, RtcSignal, SignalPacket, SERVER_ID};
+use crate::types::{
+    GlobalState, LocalStorageConfig, PlayerInfo, RtcSignal, SERVER_ID, SignalPacket,
+};
 
 fn player(world: Option<&str>) -> PlayerInfo {
     PlayerInfo {
@@ -34,7 +36,10 @@ fn rtc_signal_unit_variants() {
     assert_eq!(to_json(&RtcSignal::LocalOffer), r#"{"type":"local-offer"}"#);
     assert_eq!(to_json(&RtcSignal::NewPeer), r#"{"type":"new-peer"}"#);
     assert_eq!(to_json(&RtcSignal::PeerLeft), r#"{"type":"peer-left"}"#);
-    assert_eq!(to_json(&RtcSignal::NewLocalPeer), r#"{"type":"new-local-peer"}"#);
+    assert_eq!(
+        to_json(&RtcSignal::NewLocalPeer),
+        r#"{"type":"new-local-peer"}"#
+    );
 }
 
 #[test]
@@ -56,9 +61,18 @@ fn rtc_signal_data_with_world() {
 #[test]
 fn rtc_signal_unit_variants_parse() {
     let parse = |s: &str| serde_json::from_str::<RtcSignal>(s).unwrap();
-    assert!(matches!(parse(r#"{"type":"new-peer"}"#), RtcSignal::NewPeer));
-    assert!(matches!(parse(r#"{"type":"peer-left"}"#), RtcSignal::PeerLeft));
-    assert!(matches!(parse(r#"{"type":"local-offer"}"#), RtcSignal::LocalOffer));
+    assert!(matches!(
+        parse(r#"{"type":"new-peer"}"#),
+        RtcSignal::NewPeer
+    ));
+    assert!(matches!(
+        parse(r#"{"type":"peer-left"}"#),
+        RtcSignal::PeerLeft
+    ));
+    assert!(matches!(
+        parse(r#"{"type":"local-offer"}"#),
+        RtcSignal::LocalOffer
+    ));
 }
 
 // Envelopes as wuwa-maps sends them. Only the envelope is pinned; the SDP and
@@ -67,13 +81,19 @@ fn rtc_signal_unit_variants_parse() {
 #[test]
 fn offer_envelope_parses() {
     let s = r#"{"type":"offer","data":{"type":"offer","sdp":"v=0\r\n"}}"#;
-    assert!(matches!(serde_json::from_str::<RtcSignal>(s).unwrap(), RtcSignal::Offer(_)));
+    assert!(matches!(
+        serde_json::from_str::<RtcSignal>(s).unwrap(),
+        RtcSignal::Offer(_)
+    ));
 }
 
 #[test]
 fn answer_envelope_parses() {
     let s = r#"{"type":"answer","data":{"type":"answer","sdp":"v=0\r\n"}}"#;
-    assert!(matches!(serde_json::from_str::<RtcSignal>(s).unwrap(), RtcSignal::Answer(_)));
+    assert!(matches!(
+        serde_json::from_str::<RtcSignal>(s).unwrap(),
+        RtcSignal::Answer(_)
+    ));
 }
 
 #[test]
@@ -108,7 +128,10 @@ fn signal_packet_shape() {
         to: "client-1".to_string(),
         msg: RtcSignal::LocalOffer,
     };
-    assert_eq!(to_json(&p), r#"{"from":"SERVER","to":"client-1","msg":{"type":"local-offer"}}"#);
+    assert_eq!(
+        to_json(&p),
+        r#"{"from":"SERVER","to":"client-1","msg":{"type":"local-offer"}}"#
+    );
 }
 
 #[test]
@@ -208,7 +231,10 @@ fn tracker_offsets_file_round_trips() {
         assert!(v.get(key).is_some(), "missing {key}");
     }
     for key in ["enabled", "prefix", "suffix"] {
-        assert!(v["gworld_scan"].get(key).is_some(), "missing gworld_scan.{key}");
+        assert!(
+            v["gworld_scan"].get(key).is_some(),
+            "missing gworld_scan.{key}"
+        );
     }
 }
 
@@ -221,7 +247,11 @@ fn doctor_report_keys() {
     let r = DoctorReport {
         ok: false,
         verdict: "v".into(),
-        steps: vec![DoctorStep { name: "n".into(), ok: true, detail: "d".into() }],
+        steps: vec![DoctorStep {
+            name: "n".into(),
+            ok: true,
+            detail: "d".into(),
+        }],
         fixed: vec!["f".into()],
         report_text: "t".into(),
     };

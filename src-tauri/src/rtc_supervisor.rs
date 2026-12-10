@@ -69,7 +69,10 @@ impl RtcSupervisor {
             .await
         {
             log::error!("Failed to start SignalingHandler: {}", e);
-            if let Err(emit_err) = app_handle.emit("report-error-toast", format!("서버 시작 실패 (포트 {}): {}", port, e)) {
+            if let Err(emit_err) = app_handle.emit(
+                "report-error-toast",
+                format!("서버 시작 실패 (포트 {}): {}", port, e),
+            ) {
                 log::error!("Failed to emit error to frontend: {}", emit_err);
             }
         } else {
@@ -225,7 +228,12 @@ impl RtcSupervisor {
     /// 게임을 실행한 뒤 이름 기반으로 붙는다. 프로세스 핸들을 직접 넘겨받는 대신
     /// `attach_process`와 동일한 경로를 재사용하되, 막 실행된 프로세스가 모듈을 로드할
     /// 시간을 벌기 위해 짧은 간격으로 재시도한다. 백엔드에 무관하게 동작한다.
-    pub async fn do_launch_and_attach(&mut self, app_handle: AppHandle, path: &str, args: Option<&str>) -> Result<(), String> {
+    pub async fn do_launch_and_attach(
+        &mut self,
+        app_handle: AppHandle,
+        path: &str,
+        args: Option<&str>,
+    ) -> Result<(), String> {
         #[cfg(target_os = "macos")]
         {
             // macOS는 번들(.app) 경로와 내부 실행 파일 이름이 다를 수 있어
@@ -252,7 +260,12 @@ impl RtcSupervisor {
                 match self.attach_process(app_handle.clone(), &proc_name).await {
                     Ok(()) => return Ok(()),
                     Err(e) if attempt + 1 < MAX_TRIES => {
-                        log::info!("게임 프로세스 대기 중... ({}/{}): {}", attempt + 1, MAX_TRIES, e);
+                        log::info!(
+                            "게임 프로세스 대기 중... ({}/{}): {}",
+                            attempt + 1,
+                            MAX_TRIES,
+                            e
+                        );
                         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                     }
                     Err(e) => return Err(e),
@@ -262,7 +275,11 @@ impl RtcSupervisor {
         }
     }
 
-    pub async fn attach_process(&mut self, app_handle: AppHandle, proc_name: &str) -> Result<(), String> {
+    pub async fn attach_process(
+        &mut self,
+        app_handle: AppHandle,
+        proc_name: &str,
+    ) -> Result<(), String> {
         if self.collector_state.instance.lock().await.is_some() {
             log::info!("Process is already attached.");
             return Ok(());

@@ -47,7 +47,11 @@ pub fn walk_pointer_chain(
                 return Err(PointerChainError {
                     message: format!(
                         "chain['{}' {:X}+{:X} {}]: {}",
-                        name, last_addr, field_offset, classify_ptr(last_addr), e
+                        name,
+                        last_addr,
+                        field_offset,
+                        classify_ptr(last_addr),
+                        e
                     ),
                 });
             }
@@ -99,7 +103,13 @@ pub fn select_and_walk(
 ) -> Result<PlayerInfo, NativeError> {
     if let Some(offset) = cached_offset.clone() {
         if let Ok(gworld) = read_gworld(&offset) {
-            match walk_pointer_chain(&mut read_u64, &mut read_transform, &mut read_ivec, gworld, &offset) {
+            match walk_pointer_chain(
+                &mut read_u64,
+                &mut read_transform,
+                &mut read_ivec,
+                gworld,
+                &offset,
+            ) {
                 Ok(info) => return Ok(info),
                 Err(e) => log::warn!("offset {} miss: {}", offset.name, e),
             }
@@ -119,7 +129,13 @@ pub fn select_and_walk(
             }
         };
 
-        match walk_pointer_chain(&mut read_u64, &mut read_transform, &mut read_ivec, gworld, offset) {
+        match walk_pointer_chain(
+            &mut read_u64,
+            &mut read_transform,
+            &mut read_ivec,
+            gworld,
+            offset,
+        ) {
             Ok(info) => {
                 log::info!("Offset variant #{} ({}) succeeded.", i + 1, offset.name);
                 *cached_offset = Some(offset.clone());
@@ -142,11 +158,17 @@ pub fn select_and_walk(
 /// 포인터 값의 타당성을 분류해 실패 원인 진단을 돕는다.
 pub fn classify_ptr(p: u64) -> &'static str {
     const USERMODE_MAX: u64 = 0x0000_7FFF_FFFF_FFFF;
-    if p == 0 { "NULL" }
-    else if p < 0x1_0000 { "~NULL" }
-    else if p > USERMODE_MAX { "!canon" }
-    else if p & 0xF != 0 { "!align" }
-    else { "ok" }
+    if p == 0 {
+        "NULL"
+    } else if p < 0x1_0000 {
+        "~NULL"
+    } else if p > USERMODE_MAX {
+        "!canon"
+    } else if p & 0xF != 0 {
+        "!align"
+    } else {
+        "ok"
+    }
 }
 
 fn quat_to_euler(x: f32, y: f32, z: f32, w: f32) -> (f32, f32, f32) {
@@ -189,14 +211,23 @@ mod tests {
 
     fn transform() -> FTransformDouble {
         FTransformDouble {
-            rot_x: 0.0, rot_y: 0.0, rot_z: 0.0, rot_w: 1.0,
-            loc_x: 10.0, loc_y: 20.0, loc_z: 30.0,
-            scale_x: 1.0, scale_y: 1.0, scale_z: 1.0,
+            rot_x: 0.0,
+            rot_y: 0.0,
+            rot_z: 0.0,
+            rot_w: 1.0,
+            loc_x: 10.0,
+            loc_y: 20.0,
+            loc_z: 30.0,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            scale_z: 1.0,
         }
     }
 
     fn err() -> NativeError {
-        ValueReadError { message: "read failed".into() }
+        ValueReadError {
+            message: "read failed".into(),
+        }
     }
 
     #[test]
@@ -239,7 +270,13 @@ mod tests {
         let e = walk_pointer_chain(
             |_| {
                 n += 1;
-                if n == 5 { Ok(0) } else if n == 6 { Err(err()) } else { Ok(0x2_0000) }
+                if n == 5 {
+                    Ok(0)
+                } else if n == 6 {
+                    Err(err())
+                } else {
+                    Ok(0x2_0000)
+                }
             },
             |_| Ok(transform()),
             |_| Ok(FIntVector { x: 0, y: 0, z: 0 }),
@@ -249,7 +286,10 @@ mod tests {
         .unwrap_err();
         match e {
             PointerChainError { message } => {
-                assert!(message.starts_with("chain['RootComponent' 0+1A0 NULL]"), "{message}");
+                assert!(
+                    message.starts_with("chain['RootComponent' 0+1A0 NULL]"),
+                    "{message}"
+                );
             }
             other => panic!("{other}"),
         }
@@ -262,7 +302,13 @@ mod tests {
         let info = select_and_walk(
             &mut cached,
             &offsets,
-            |o| if o.name == "good" { Ok(0x10_0000) } else { Err(err()) },
+            |o| {
+                if o.name == "good" {
+                    Ok(0x10_0000)
+                } else {
+                    Err(err())
+                }
+            },
             |a| Ok(a + 0x1000),
             |_| Ok(transform()),
             |_| Ok(FIntVector { x: 0, y: 0, z: 0 }),
@@ -275,11 +321,25 @@ mod tests {
     #[test]
     fn select_and_walk_returns_first_error_or_fallback() {
         let mut cached = None;
-        let e = select_and_walk(&mut cached, &[offset("a")], |_| Err(err()), |a| Ok(a), |_| Ok(transform()), |_| Ok(FIntVector { x: 0, y: 0, z: 0 }))
-            .unwrap_err();
+        let e = select_and_walk(
+            &mut cached,
+            &[offset("a")],
+            |_| Err(err()),
+            |a| Ok(a),
+            |_| Ok(transform()),
+            |_| Ok(FIntVector { x: 0, y: 0, z: 0 }),
+        )
+        .unwrap_err();
         assert!(matches!(e, ValueReadError { .. }));
-        let e = select_and_walk(&mut cached, &[], |_| Err(err()), |a| Ok(a), |_| Ok(transform()), |_| Ok(FIntVector { x: 0, y: 0, z: 0 }))
-            .unwrap_err();
+        let e = select_and_walk(
+            &mut cached,
+            &[],
+            |_| Err(err()),
+            |a| Ok(a),
+            |_| Ok(transform()),
+            |_| Ok(FIntVector { x: 0, y: 0, z: 0 }),
+        )
+        .unwrap_err();
         assert_eq!(e.to_string(), "사용 가능한 버전 값을 찾지 못했습니다.");
     }
 }
