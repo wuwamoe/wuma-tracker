@@ -1,5 +1,7 @@
 #[cfg(target_os = "macos")]
 mod mac_proc;
+#[cfg(test)]
+mod contract_tests;
 mod game_launcher;
 mod native_collector;
 mod offset_manager;

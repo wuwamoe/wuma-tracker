@@ -67,3 +67,6 @@ FileDescription = "명조 맵스 트래커"
 ProductName = "WumaTracker"
 CompanyName = "WumaDevs"
 OriginalFilename = "WumaTracker.exe"
+
+[dev-dependencies]
+tokio = { version = "1.45.1", features = ["macros", "rt-multi-thread", "test-util"] }
