@@ -17,7 +17,7 @@ mod tray;
 
 use std::sync::Arc;
 
-use crate::rtc_supervisor::RtcSupervisor;
+use crate::rtc_supervisor::{RtcSupervisor, SupervisorHandle};
 use app_state::{GlobalState, TauriState};
 use tauri::Manager;
 use tokio::sync::{Mutex, mpsc, watch};
@@ -61,7 +61,7 @@ pub async fn run() {
 
     let app = builder
         .manage(TauriState {
-            supervisor_tx,
+            supervisor: SupervisorHandle::new(supervisor_tx),
             global_state: global_state_tx,
         })
         .plugin(tauri_plugin_dialog::init())

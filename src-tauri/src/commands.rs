@@ -2,14 +2,12 @@
 //! registers them in this order.
 
 use tauri::{AppHandle, Manager};
-use tokio::sync::oneshot;
 
 use crate::app_state::{self, GlobalState, TauriState};
 use crate::config::{self, LocalStorageConfig};
 use crate::game_launcher;
 #[cfg(windows)]
 use crate::platform;
-use crate::rtc_supervisor::SupervisorCommand;
 
 #[tauri::command]
 pub fn is_store_build() -> bool {
@@ -18,22 +16,11 @@ pub fn is_store_build() -> bool {
 
 #[tauri::command]
 pub async fn find_and_attach(app_handle: AppHandle) -> Result<(), String> {
-    let state = app_handle.state::<TauriState>();
-    let (resp_tx, resp_rx) = oneshot::channel();
-    state
-        .supervisor_tx
-        .send(SupervisorCommand::AttachProcess(
-            game_launcher::GAME_PROCESS_NAME.to_string(),
-            resp_tx,
-        ))
+    app_handle
+        .state::<TauriState>()
+        .supervisor
+        .attach(game_launcher::GAME_PROCESS_NAME.to_string())
         .await
-        .map_err(|e| format!("앱 내부 오류: {}", e))?;
-
-    match resp_rx.await {
-        Ok(Ok(_)) => Ok(()),
-        Ok(Err(e)) => Err(e),
-        Err(e) => Err(format!("앱 내부 오류: {}", e)),
-    }
 }
 
 #[tauri::command]
@@ -116,50 +103,29 @@ pub async fn launch_and_attach(app_handle: AppHandle, path: String) -> Result<()
         .await;
     }
 
-    let state = app_handle.state::<TauriState>();
-    let (resp_tx, resp_rx) = oneshot::channel();
-    state
-        .supervisor_tx
-        .send(SupervisorCommand::LaunchAndAttach(
-            path,
-            launch_args,
-            resp_tx,
-        ))
+    app_handle
+        .state::<TauriState>()
+        .supervisor
+        .launch_and_attach(path, launch_args)
         .await
-        .map_err(|e| format!("앱 내부 오류: {}", e))?;
-
-    match resp_rx.await {
-        Ok(Ok(_)) => Ok(()),
-        Ok(Err(e)) => Err(e),
-        Err(e) => Err(format!("앱 내부 오류: {}", e)),
-    }
 }
 
 #[tauri::command]
 pub async fn restart_server(app_handle: AppHandle) -> Result<(), String> {
     app_handle
         .state::<TauriState>()
-        .supervisor_tx
-        .send(SupervisorCommand::RestartSignalingServer)
+        .supervisor
+        .restart_local_server()
         .await
-        .map_err(|e| format!("재시작 실패: {}", e))
 }
 
 #[tauri::command]
 pub async fn restart_external_signaling_client(app_handle: AppHandle) -> Result<String, String> {
-    let (resp_tx, resp_rx) = oneshot::channel();
     app_handle
         .state::<TauriState>()
-        .supervisor_tx
-        .send(SupervisorCommand::RestartExternalConnection(resp_tx))
+        .supervisor
+        .restart_external()
         .await
-        .map_err(|e| format!("앱 내부 오류: {}", e))?;
-
-    match resp_rx.await {
-        Ok(Ok(value)) => Ok(value),
-        Ok(Err(e)) => Err(e),
-        Err(e) => Err(format!("앱 내부 오류: {}", e)),
-    }
 }
 
 #[tauri::command]

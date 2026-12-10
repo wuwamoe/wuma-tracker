@@ -3,12 +3,12 @@
 //! change to the webview.
 
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::watch;
 
-use crate::rtc_supervisor::SupervisorCommand;
+use crate::rtc_supervisor::SupervisorHandle;
 
 pub(crate) struct TauriState {
-    pub(crate) supervisor_tx: mpsc::Sender<SupervisorCommand>,
+    pub(crate) supervisor: SupervisorHandle,
     pub(crate) global_state: watch::Sender<GlobalState>,
 }
 
