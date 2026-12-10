@@ -12,6 +12,8 @@ mod signaling_handler;
 mod types;
 mod util;
 #[cfg(windows)]
+mod doctor;
+#[cfg(windows)]
 mod driver_service;
 #[cfg(windows)]
 mod win_proc_driver;
@@ -104,6 +106,22 @@ async fn write_config(
         return Err(String::from("Error while saving config"));
     };
     Ok(())
+}
+
+/// 드라이버 진단 (specs/0014). Windows 전용.
+#[cfg(windows)]
+#[tauri::command]
+async fn run_driver_doctor(app_handle: AppHandle) -> Result<doctor::DoctorReport, String> {
+    let version = app_handle.package_info().version.to_string();
+    tokio::task::spawn_blocking(move || doctor::run(&version))
+        .await
+        .map_err(|e| format!("앱 내부 오류: {}", e))
+}
+
+#[cfg(not(windows))]
+#[tauri::command]
+async fn run_driver_doctor() -> Result<(), String> {
+    Err("드라이버 진단은 Windows에서만 지원합니다.".to_string())
 }
 
 #[tauri::command]
@@ -425,6 +443,7 @@ pub async fn run() {
             is_store_build,
             scan_game_candidates,
             launch_and_attach,
+            run_driver_doctor,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

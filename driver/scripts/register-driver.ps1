@@ -34,6 +34,15 @@ param(
 $ErrorActionPreference = "Stop"
 $ServiceName = "WumaDisplayService"
 
+# 종료 코드: 0 = 등록+시작 성공(또는 이미 실행 중), 2 = .sys 파일 없음,
+# 그 외 = 실패한 sc.exe의 Win32 오류 코드. 설치 프로그램은 nonFatal로 부르므로
+# 0이 아니어도 설치는 계속된다 — 이 코드는 수동 실행 시 원인 파악용이다.
+# 출력 문구는 영어: BOM 없는 이 파일을 PowerShell 5.1은 CP949로 읽어 한글이 깨진다.
+if (-not (Test-Path -LiteralPath $SysPath -PathType Leaf)) {
+    Write-Host "Driver file not found: $SysPath"
+    exit 2
+}
+
 $existing = sc.exe query $ServiceName 2>$null
 if ($LASTEXITCODE -eq 0) {
     sc.exe stop $ServiceName | Out-Null
@@ -63,4 +72,7 @@ for ($i = 0; $i -lt 10; $i++) {
 if (-not $created) { exit $LASTEXITCODE }
 
 sc.exe start $ServiceName | Out-Null
-exit 0
+$startCode = $LASTEXITCODE
+if ($startCode -eq 0 -or $startCode -eq 1056) { exit 0 }  # 1056 = 이미 실행 중
+Write-Host "sc start failed (error $startCode)"
+exit $startCode

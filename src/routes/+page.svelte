@@ -28,6 +28,7 @@
   import IconRestart from '~icons/mdi/restart';
   import IconPlay from '~icons/mdi/play-circle-outline';
   import IconFolder from '~icons/material-symbols/folder-open-outline-rounded';
+  import IconStethoscope from '~icons/mdi/stethoscope';
 
   // 타입 및 유틸리티 임포트
   import type PlayerInfo from '$lib/types/PlayerInfo';
@@ -76,6 +77,48 @@
     { value: 'hd', label: 'HD' },
     { value: 'uhd', label: 'UHD' },
   ];
+
+  // 드라이버 진단 (specs/0014). Windows 전용.
+  type DoctorStep = { name: string; ok: boolean; detail: string };
+  type DoctorReport = {
+    ok: boolean;
+    verdict: string;
+    steps: DoctorStep[];
+    fixed: string[];
+    reportText: string;
+  };
+  const isWindows = navigator.userAgent.includes('Windows');
+  const isDriverError = $derived(trackerError.includes('드라이버'));
+  let doctorRunning = $state(false);
+  let doctorReport = $state<DoctorReport | null>(null);
+  let showDoctor = $state(false);
+
+  async function runDoctor() {
+    if (doctorRunning) return;
+    doctorRunning = true;
+    try {
+      doctorReport = await invoke<DoctorReport>('run_driver_doctor');
+      showDoctor = true;
+      if (doctorReport.ok) {
+        trackerError = '';
+        errorLastUpdated = null;
+      }
+    } catch (err) {
+      toast.error(`진단 실패: ${err}`);
+    } finally {
+      doctorRunning = false;
+    }
+  }
+
+  async function copyDoctorReport() {
+    if (!doctorReport) return;
+    try {
+      await writeText(doctorReport.reportText);
+      toast.success('진단 정보가 클립보드에 복사되었습니다.');
+    } catch (err) {
+      toast.error('진단 정보 복사에 실패했습니다.');
+    }
+  }
 
   // 게임 경로 선택 UI 상태
   let showGamePathPicker = $state(false);
@@ -532,6 +575,18 @@
             <Alert variant="destructive">
               <AlertTitle>트래커 오류 ({errorElapsed}초)</AlertTitle>
               <AlertDescription>{trackerError}</AlertDescription>
+              {#if isWindows && isDriverError}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  class="mt-2"
+                  onclick={runDoctor}
+                  disabled={doctorRunning}
+                >
+                  <IconStethoscope class="mr-2 h-4 w-4" />
+                  {doctorRunning ? '진단 중...' : '드라이버 진단 및 자동 해결'}
+                </Button>
+              {/if}
             </Alert>
           {:else}
             <div class="text-sm text-muted-foreground p-3 bg-muted rounded-md">
@@ -612,6 +667,25 @@
             </p>
           </div>
 
+          {#if isWindows}
+            <div class="space-y-2 pt-3">
+              <Label class="text-sm font-medium">드라이버 진단</Label>
+              <Button
+                variant="outline"
+                size="sm"
+                class="w-full"
+                onclick={runDoctor}
+                disabled={doctorRunning}
+              >
+                <IconStethoscope class="mr-2 h-4 w-4" />
+                {doctorRunning ? '진단 중...' : '드라이버 진단 및 자동 해결'}
+              </Button>
+              <p class="text-xs text-muted-foreground">
+                위치가 잡히지 않을 때 드라이버 상태를 확인하고, 고칠 수 있는 문제는 자동으로 고칩니다.
+              </p>
+            </div>
+          {/if}
+
           <Button onclick={applyAndRestart} class="w-full mt-4">
             <IconRestart class="mr-2 h-4 w-4" />
             설정 적용 및 서버 재시작
@@ -666,6 +740,51 @@
       <Button disabled={!selectedCandidate} onclick={confirmPickerSelection}>
         {pickerMode === 'launch' ? '선택 후 실행' : '저장'}
       </Button>
+    </DialogFooter>
+  </DialogContent>
+</Dialog>
+
+<Dialog bind:open={showDoctor}>
+  <DialogContent class="max-w-md">
+    <DialogHeader>
+      <DialogTitle>드라이버 진단 결과</DialogTitle>
+      <DialogDescription>
+        {doctorReport?.ok ? '문제가 없습니다.' : '문제를 찾았습니다.'}
+      </DialogDescription>
+    </DialogHeader>
+
+    {#if doctorReport}
+      <div class="py-2 space-y-3">
+        <Alert variant={doctorReport.ok ? 'default' : 'destructive'}>
+          <AlertDescription>{doctorReport.verdict}</AlertDescription>
+        </Alert>
+
+        <ul class="space-y-1 text-sm">
+          {#each doctorReport.steps as s}
+            <li class="flex gap-2">
+              <span class={s.ok ? 'text-green-600' : 'text-destructive'}>{s.ok ? '✓' : '✗'}</span>
+              <span class="font-medium">{s.name}</span>
+              <span class="text-muted-foreground">{s.detail}</span>
+            </li>
+          {/each}
+        </ul>
+
+        {#if doctorReport.fixed.length > 0}
+          <p class="text-xs text-muted-foreground">
+            자동 조치: {doctorReport.fixed.join(', ')}
+          </p>
+        {/if}
+      </div>
+    {/if}
+
+    <DialogFooter class="gap-2">
+      {#if doctorReport && !doctorReport.ok}
+        <Button variant="outline" onclick={copyDoctorReport}>
+          <IconCopy class="mr-2 h-4 w-4" />
+          진단 정보 복사
+        </Button>
+      {/if}
+      <Button onclick={() => (showDoctor = false)}>닫기</Button>
     </DialogFooter>
   </DialogContent>
 </Dialog>

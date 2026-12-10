@@ -218,3 +218,16 @@ fn find_pid_by_name(name: &str) -> Option<u32> {
         None
     }
 }
+
+/// 드라이버 진단(`doctor.rs`)용: 디바이스를 한 번 열어 보고 바로 닫는다.
+/// 실패하면 `CreateFileW`의 Win32 오류 코드를 돌려준다 — `open_driver()`는
+/// 그 코드를 `DriverUnavailable` 하나로 뭉개 버리므로 진단에는 쓸 수 없다.
+pub fn probe_device() -> Result<(), i32> {
+    match open_driver() {
+        Ok(handle) => {
+            unsafe { CloseHandle(handle) };
+            Ok(())
+        }
+        Err(_) => Err(std::io::Error::last_os_error().raw_os_error().unwrap_or(0)),
+    }
+}
