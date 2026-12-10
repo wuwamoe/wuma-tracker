@@ -6,9 +6,8 @@
          version (10 1803+, 11) already has 4.7.2+ preinstalled, so the
          published exe just needs WPF's GAC-resident assemblies — no
          runtime to bundle at all, unlike net8.0-windows's self-contained
-         ~190MB (or even ~80MB compressed). Only 4.7.2 reference assemblies
-         are available on this machine (no 4.8 targeting pack), and 4.7.2
-         is still safely within what every supported Windows version ships. -->
+         ~190MB (or even ~80MB compressed). 4.7.2 rather than 4.8 because
+         every supported Windows version ships it. -->
     <TargetFramework>net472</TargetFramework>
     <LangVersion>latest</LangVersion>
     <UseWPF>true</UseWPF>

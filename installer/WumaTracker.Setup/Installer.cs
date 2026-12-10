@@ -44,8 +44,14 @@ public static class Installer
     private const string DriverSysName = "WumaDisplayService.sys";
     private const string RegisterScriptName = "register-driver.ps1";
     private const string UnregisterScriptName = "unregister-driver.ps1";
-    private const string UninstallKeyPath =
-        @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\WumaTracker";
+    private const string ServiceName = "WumaDisplayService";
+    private const string AppProcessName = "wuma-tracker";
+    /// <summary>The copy of this installer that UninstallString runs.</summary>
+    private const string UninstallerFileName = "WumaTracker.Setup.exe";
+    private const string UninstallRootPath =
+        @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
+    private const string UninstallKeyName = "WumaTracker";
+    private const string UninstallKeyPath = UninstallRootPath + @"\" + UninstallKeyName;
 
     // Nothing else in this file serializes Run()/Uninstall() against each
     // other — without this, a background silent auto-update
@@ -191,8 +197,8 @@ public static class Installer
 
         progress?.Report(new InstallProgress(90, "등록 정보를 삭제하는 중..."));
         using var uninstallRoot = Registry.LocalMachine.OpenSubKey(
-            @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", writable: true);
-        uninstallRoot?.DeleteSubKeyTree("WumaTracker", throwOnMissingSubKey: false);
+            UninstallRootPath, writable: true);
+        uninstallRoot?.DeleteSubKeyTree(UninstallKeyName, throwOnMissingSubKey: false);
 
         // If this is the %TEMP% copy App.xaml.cs relaunched itself as (the
         // normal case — the original copy in InstallDir just got deleted
@@ -227,14 +233,14 @@ public static class Installer
         }
         catch
         {
-            // best effort — worst case a ~190MB temp file lingers, not
-            // worth failing the uninstall over.
+            // best effort — worst case a temp copy of this installer
+            // lingers, not worth failing the uninstall over.
         }
     }
 
     private static void StopRunningApp()
     {
-        foreach (var process in Process.GetProcessesByName("wuma-tracker"))
+        foreach (var process in Process.GetProcessesByName(AppProcessName))
         {
             try
             {
@@ -243,7 +249,7 @@ public static class Installer
             }
             catch
             {
-                // best effort, same as CloseAppDeferred in the WiX MSI
+                // best effort
             }
         }
     }
@@ -252,7 +258,7 @@ public static class Installer
     {
         try
         {
-            using var service = new ServiceController("WumaDisplayService");
+            using var service = new ServiceController(ServiceName);
             if (service.Status != ServiceControllerStatus.Stopped
                 && service.Status != ServiceControllerStatus.StopPending)
             {
@@ -282,8 +288,7 @@ public static class Installer
     /// </summary>
     private static void RemovePriorMsiInstall()
     {
-        using var uninstallRoot = Registry.LocalMachine.OpenSubKey(
-            @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall");
+        using var uninstallRoot = Registry.LocalMachine.OpenSubKey(UninstallRootPath);
         if (uninstallRoot is null) return;
 
         foreach (var productCode in uninstallRoot.GetSubKeyNames())
@@ -350,7 +355,7 @@ public static class Installer
     {
         var currentExePath = CurrentExePath
             ?? throw new InvalidOperationException("현재 실행 파일 경로를 확인할 수 없습니다.");
-        File.Copy(currentExePath, Path.Combine(InstallDir, "WumaTracker.Setup.exe"), overwrite: true);
+        File.Copy(currentExePath, Path.Combine(InstallDir, UninstallerFileName), overwrite: true);
     }
 
     private static void WriteUninstallRegistry(string version)
@@ -362,7 +367,7 @@ public static class Installer
         key.SetValue("InstallLocation", InstallDir);
         key.SetValue("DisplayIcon", Path.Combine(InstallDir, MainBinaryName));
         key.SetValue("UninstallString",
-            $"\"{Path.Combine(InstallDir, "WumaTracker.Setup.exe")}\" --uninstall");
+            $"\"{Path.Combine(InstallDir, UninstallerFileName)}\" --uninstall");
         key.SetValue("NoModify", 1, RegistryValueKind.DWord);
         key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
     }
