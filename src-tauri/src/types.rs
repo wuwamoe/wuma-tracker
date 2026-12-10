@@ -107,13 +107,7 @@ impl NativeError {
             NativeError::DriverUnavailable => "드라이버를 사용할 수 없습니다. 드라이버가 로드되어 있는지 확인하세요.",
             NativeError::PointerChainError { message }
             | NativeError::ValueReadError { message } => {
-                if message.contains("[ACCESS]") {
-                    "메모리 접근 거부 (ACE 핸들 권한 박탈)"
-                } else if message.contains("[INV_HDL]") {
-                    "프로세스 핸들이 무효화되었습니다."
-                } else if message.contains("[PARTIAL]") {
-                    "ACE 메모리 보호 중 (게임 초기화/로딩 중...)"
-                } else if message.contains("NULL") || message.contains("addr=0") {
+                if message.contains("NULL") {
                     "게임 월드 초기화 중 (잠시 대기...)"
                 } else {
                     "메모리 읽기 실패"
