@@ -16,7 +16,32 @@ on:
 #   - latest.json은 scripts/build-latest-json.mjs로 직접 조립한다 (Windows에만 자동 업데이트 제공).
 
 jobs:
+  # WUMA-83: refuse to run when the tag already has a published release.
+  # The release job below would re-upload unsigned assets over the signed
+  # ones (--clobber) and flip the release back to draft. Drafts are fine to
+  # rebuild.
+  guard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: fail if the release is already published
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          TAG="v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if draft=$(gh release view "$TAG" --repo "${{ github.repository }}" --json isDraft -q .isDraft 2>/dev/null); then
+            if [ "$draft" != "true" ]; then
+              echo "::error::Release $TAG is already published. Bump the version before pushing to release."
+              exit 1
+            fi
+          fi
+
   build-windows:
+    needs: guard
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -88,6 +113,7 @@ jobs:
           if-no-files-found: error
 
   build-macos:
+    needs: guard
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
