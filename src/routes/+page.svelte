@@ -13,7 +13,6 @@
   // 컴포넌트 임포트 (shadcn-svelte 등)
   import { Button, buttonVariants } from '@/components/ui/button';
   import { Label } from '@/components/ui/label';
-  // Checkbox 임포트 추가
   import { Badge } from '@/components/ui/badge';
   import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
@@ -21,7 +20,6 @@
   import MaterialSymbolsKeyboardArrowDownRounded from '~icons/material-symbols/keyboard-arrow-down-rounded';
   import MaterialSymbolsKeyboardArrowUpRounded from '~icons/material-symbols/keyboard-arrow-up-rounded';
   import IconCopy from '~icons/material-symbols/content-copy-outline-rounded'; // 복사 아이콘
-  // [추가] 외부 연결(공유)에 어울리는 아이콘 임포트
   import IconLan from '~icons/material-symbols/lan-outline-rounded';
   import IconConnection from '~icons/mdi/connection';
   import IconPower from '~icons/mdi/power';
@@ -65,7 +63,6 @@
   const showError = $derived(trackerError !== '' && errorElapsed < 60);
   let appversion = $state(''); // 앱 버전
   let autoAttachEnabled = $state(false);
-  let connectingExternal = $state(false);
   let startInTray = $state(false);
   let exitWithGame = $state(false); // 연결된 게임이 종료되면 트래커도 종료
   let savedGamePath = $state<string | null>(null);
@@ -134,7 +131,6 @@
       errorLastUpdated = null;
       toast.success('자동으로 게임에 연결되었습니다.');
     } catch (err) {
-      // console.error('Auto-attach failed:', err);
     }
   }
 
@@ -270,8 +266,6 @@
 
     return () => clearInterval(interval);
   });
-
-  // --- 유효성 검사 함수 ---
 
   // --- 이벤트 핸들러 ---
   async function attach(event: Event) {
@@ -415,18 +409,6 @@
     await exit(0);
   }
 
-  // --- 추가: URL 복사 함수 ---
-  async function copyUrlToClipboard() {
-    if (!globalState.connectionUrl) return;
-    try {
-      await navigator.clipboard.writeText(globalState.connectionUrl);
-      toast.success('연결 URL이 클립보드에 복사되었습니다.');
-    } catch (err) {
-      console.error('Failed to copy URL: ', err);
-      toast.error('URL 복사에 실패했습니다.');
-    }
-  }
-
   let formattedConnectionCode = $derived(
     globalState.externalConnectionCode
       ? `${globalState.externalConnectionCode.substring(0, 4)}-${globalState.externalConnectionCode.substring(4)}`
@@ -448,7 +430,6 @@
                 class: 'rounded-full',
               })}
               onclick={connectExternal}
-              disabled={connectingExternal}
               aria-label="외부 공유방 연결"
             >
               <IconLan class="h-5 w-5" />
@@ -593,13 +574,6 @@
               현재 보고된 트래커 오류 없음
             </div>
           {/if}
-
-          <!-- <div class="flex items-center space-x-2 pt-3">
-          <Checkbox id="secure-connection" bind:checked={useSecureConnection} />
-          <Label for="secure-connection" class="font-normal cursor-pointer"
-            >보안 연결 (HTTPS/WSS) 사용</Label
-          >
-        </div> -->
 
           <div class="flex items-center space-x-2 pt-3">
             <Checkbox id="auto-attach" bind:checked={autoAttachEnabled} />
