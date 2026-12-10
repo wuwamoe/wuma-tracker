@@ -9,6 +9,22 @@ import Icons from 'unplugin-icons/vite';
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
+// @ts-expect-error process is a nodejs global
+const mockIpc = process.env.WUMA_MOCK_IPC === "1";
+
+/** Dev only: loads scripts/dev/mock-ipc.js before the app (bun run dev:mock). */
+const mockIpcPlugin = {
+  name: "wuma-mock-ipc",
+  apply: "serve",
+  enforce: "pre",
+  transform(code, id) {
+    if (!id.replaceAll("\\", "/").endsWith("/src/routes/+layout.svelte")) return;
+    return code.replace(
+      /<script[^>]*>/,
+      (tag) => `${tag}\n  import '/scripts/dev/mock-ipc.js';`,
+    );
+  },
+};
 
 // https://vitejs.dev/config/
 export default defineConfig(async () => ({
@@ -24,7 +40,8 @@ export default defineConfig(async () => ({
     }),
     Icons({
       compiler: 'svelte',
-    })
+    }),
+    ...(mockIpc ? [mockIpcPlugin] : []),
   ],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
