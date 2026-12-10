@@ -190,6 +190,123 @@ impl SignalingHandler {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_state::GlobalState;
+    use crate::protocol::SERVER_ID;
+    use futures::SinkExt;
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::watch;
+    use tokio_tungstenite::{WebSocketStream, accept_async};
+
+    const WAIT: Duration = Duration::from_secs(2);
+
+    /// A fake wuma-concourse: accepts sockets and hands each one to the test.
+    async fn fake_concourse() -> (String, mpsc::Receiver<WebSocketStream<TcpStream>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = mpsc::channel(4);
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                if let Ok(ws) = accept_async(stream).await {
+                    if tx.send(ws).await.is_err() {
+                        break;
+                    }
+                }
+            }
+        });
+        (format!("ws://{}/ROOM1234?role=server", addr), rx)
+    }
+
+    async fn next_text(ws: &mut WebSocketStream<TcpStream>) -> String {
+        loop {
+            match timeout(WAIT, ws.next()).await.unwrap().unwrap().unwrap() {
+                TungsteniteMessage::Text(t) => return t.to_string(),
+                _ => continue,
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn relays_inbound_and_outbound_packets() {
+        let (url, mut sockets) = fake_concourse().await;
+        let (inbound_tx, mut inbound_rx) = mpsc::channel(128);
+        let (outbound_tx, outbound_rx) = mpsc::channel(128);
+        let mut handler = SignalingHandler::new(inbound_tx, outbound_rx);
+        handler.start_outbound_router().await;
+        let (state_tx, _state_rx) = watch::channel(GlobalState::default());
+        let (reconnect_tx, _reconnect_rx) = mpsc::channel(4);
+        handler
+            .connect_to_external_server(StateHandle::new(state_tx), url, 0, reconnect_tx)
+            .await
+            .unwrap();
+        let mut server = timeout(WAIT, sockets.recv()).await.unwrap().unwrap();
+
+        // An inbound envelope reaches the supervisor's channel.
+        server
+            .send(TungsteniteMessage::Text(
+                r#"{"from":"c1","to":"SERVER","msg":{"type":"new-peer"}}"#.into(),
+            ))
+            .await
+            .unwrap();
+        let packet = timeout(WAIT, inbound_rx.recv()).await.unwrap().unwrap();
+        assert_eq!(packet.from, "c1");
+        assert!(matches!(packet.msg, RtcSignal::NewPeer));
+
+        // A packet for that client goes out as the {from,to,msg} envelope.
+        outbound_tx
+            .send(SignalPacket {
+                from: SERVER_ID.to_string(),
+                to: "c1".to_string(),
+                msg: RtcSignal::LocalOffer,
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            next_text(&mut server).await,
+            r#"{"from":"SERVER","to":"c1","msg":{"type":"local-offer"}}"#
+        );
+    }
+
+    /// WUMA-66: after the server closes, exactly one reconnect request with
+    /// attempt 1 arrives about 5 s later, and the room code is cleared. A
+    /// session replaced by a second connect never asks to reconnect.
+    #[tokio::test]
+    async fn server_close_reconnects_once_replaced_session_never() {
+        let (url, mut sockets) = fake_concourse().await;
+        let (inbound_tx, _inbound_rx) = mpsc::channel(128);
+        let (_outbound_tx, outbound_rx) = mpsc::channel(128);
+        let handler = SignalingHandler::new(inbound_tx, outbound_rx);
+        let (state_tx, state_rx) = watch::channel(GlobalState {
+            external_connection_code: Some("ROOM1234".to_string()),
+            ..GlobalState::default()
+        });
+        let state = StateHandle::new(state_tx);
+        let (reconnect_tx, mut reconnect_rx) = mpsc::channel(4);
+
+        handler
+            .connect_to_external_server(state.clone(), url.clone(), 0, reconnect_tx.clone())
+            .await
+            .unwrap();
+        let _first = timeout(WAIT, sockets.recv()).await.unwrap().unwrap();
+        handler
+            .connect_to_external_server(state, url.clone(), 0, reconnect_tx)
+            .await
+            .unwrap();
+        let mut second = timeout(WAIT, sockets.recv()).await.unwrap().unwrap();
+
+        second.close(None).await.unwrap();
+        let (got_url, attempt) = timeout(Duration::from_secs(8), reconnect_rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!((got_url.as_str(), attempt), (url.as_str(), 1));
+        assert!(state_rx.borrow().external_connection_code.is_none());
+
+        // Nothing else: the replaced session's sender is gone without a word.
+        assert!(matches!(
+            timeout(Duration::from_millis(500), reconnect_rx.recv()).await,
+            Ok(None) | Err(_)
+        ));
+    }
 
     #[test]
     fn concourse_url_matches_the_old_format() {

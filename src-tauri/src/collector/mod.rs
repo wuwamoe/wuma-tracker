@@ -131,3 +131,162 @@ pub async fn collection_loop<B: ProcessBackend + Send + 'static>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::collector::offsets::{GWorldScanConfig, WuwaOffset};
+    use std::collections::VecDeque;
+
+    struct FakeBackend {
+        results: VecDeque<Result<PlayerInfo, NativeError>>,
+    }
+
+    impl ProcessBackend for FakeBackend {
+        fn poll(&mut self, _offsets: &[WuwaOffset]) -> Result<PlayerInfo, NativeError> {
+            self.results
+                .pop_front()
+                .unwrap_or(Err(NativeError::ProcessTerminated))
+        }
+
+        fn label(&self) -> String {
+            "fake".to_string()
+        }
+    }
+
+    fn sample() -> PlayerInfo {
+        PlayerInfo {
+            x: 1.0,
+            y: 2.0,
+            z: 3.0,
+            pitch: 0.0,
+            yaw: 0.0,
+            roll: 0.0,
+            world: None,
+        }
+    }
+
+    fn offsets() -> Arc<Mutex<Option<TrackerConfig>>> {
+        Arc::new(Mutex::new(Some(TrackerConfig {
+            last_updated: "test".into(),
+            gworld_scan: GWorldScanConfig::default(),
+            offsets: vec![],
+        })))
+    }
+
+    /// Runs the loop to completion and returns every message it sent.
+    async fn run(
+        results: Vec<Result<PlayerInfo, NativeError>>,
+        offsets: Arc<Mutex<Option<TrackerConfig>>>,
+    ) -> Vec<CollectorMessage> {
+        let collector = Arc::new(Mutex::new(Some(NativeCollector {
+            proc: FakeBackend {
+                results: results.into(),
+            },
+        })));
+        let (tx, mut rx) = mpsc::channel(128);
+        collection_loop(collector, tx, CancellationToken::new(), offsets).await;
+        let mut out = Vec::new();
+        while let Ok(m) = rx.try_recv() {
+            out.push(m);
+        }
+        out
+    }
+
+    fn kinds(msgs: &[CollectorMessage]) -> Vec<String> {
+        msgs.iter()
+            .map(|m| match m {
+                CollectorMessage::Data(_) => "data".to_string(),
+                CollectorMessage::TransientError(e) => format!("error:{e}"),
+                CollectorMessage::Terminated => "terminated".to_string(),
+                CollectorMessage::BackendLabel(l) => format!("label:{l}"),
+            })
+            .collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn label_once_then_data_then_terminated() {
+        let msgs = run(vec![Ok(sample()), Ok(sample()), Ok(sample())], offsets()).await;
+        assert_eq!(
+            kinds(&msgs),
+            ["label:fake", "data", "data", "data", "terminated"]
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn repeated_error_is_reported_once() {
+        let errors = (0..5)
+            .map(|_| Err(NativeError::DriverUnavailable))
+            .collect();
+        let msgs = run(errors, offsets()).await;
+        assert_eq!(
+            kinds(&msgs),
+            [
+                "error:드라이버를 사용할 수 없습니다. 드라이버가 로드되어 있는지 확인하세요.",
+                "terminated"
+            ]
+        );
+    }
+
+    /// WUMA-64: with no offsets loaded the loop never polls the backend, on
+    /// Windows too.
+    #[tokio::test(start_paused = true)]
+    async fn no_offsets_reports_loading_error_wuma_64() {
+        let collector = Arc::new(Mutex::new(Some(NativeCollector {
+            proc: FakeBackend {
+                results: vec![Ok(sample())].into(),
+            },
+        })));
+        let (tx, mut rx) = mpsc::channel(128);
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(collection_loop(
+            collector,
+            tx,
+            cancel.clone(),
+            Arc::new(Mutex::new(None)),
+        ));
+        let first = rx.recv().await.unwrap();
+        assert_eq!(kinds(&[first]), ["error:메모리 읽기 실패"]);
+        cancel.cancel();
+        task.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cancel_exits() {
+        let collector = Arc::new(Mutex::new(Some(NativeCollector {
+            proc: FakeBackend {
+                results: std::iter::repeat_with(|| Ok(sample())).take(1000).collect(),
+            },
+        })));
+        let (tx, _rx) = mpsc::channel(4096);
+        let cancel = CancellationToken::new();
+        let task = tokio::spawn(collection_loop(collector, tx, cancel.clone(), offsets()));
+        cancel.cancel();
+        task.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dropped_receiver_exits() {
+        let msgs_rx_dropped = {
+            let collector = Arc::new(Mutex::new(Some(NativeCollector {
+                proc: FakeBackend {
+                    results: std::iter::repeat_with(|| Ok(sample())).take(1000).collect(),
+                },
+            })));
+            let (tx, rx) = mpsc::channel(1);
+            drop(rx);
+            collection_loop(collector, tx, CancellationToken::new(), offsets()).await;
+            true
+        };
+        assert!(msgs_rx_dropped);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn collector_none_exits() {
+        let collector: Arc<Mutex<Option<NativeCollector<FakeBackend>>>> =
+            Arc::new(Mutex::new(None));
+        let (tx, mut rx) = mpsc::channel(4);
+        collection_loop(collector, tx, CancellationToken::new(), offsets()).await;
+        assert!(rx.try_recv().is_err());
+    }
+}
