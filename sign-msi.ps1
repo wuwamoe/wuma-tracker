@@ -1,18 +1,19 @@
-# build-msi.ps1로 만든 MSI를 signtool로 Authenticode 서명하고, 서명으로 바뀐 바이트에
-# 맞춰 Tauri 업데이터 시그니처(.msi.sig)를 다시 생성한다.
-#
-# 서명 전에 만든 .msi.sig는 파일 바이트가 바뀌면 무효가 되므로, 서명 후 반드시
-# 시그니처를 재생성한다.
+# Authenticode-signs an installer (today the WPF setup exe from
+# build-installer.ps1; the name is from the retired MSI path) with signtool,
+# then regenerates its Tauri updater signature (<file>.sig) for the signed
+# bytes. A .sig made before signing is invalid afterwards.
 #
 # 환경변수:
 #   TAURI_SIGNING_PRIVATE_KEY          (필수) 업데이터 서명용 개인키
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD (선택) 개인키 비밀번호
 #
 # 사용법:
-#   .\sign-msi.ps1 -MsiPath .\dist\WumaTracker_1.9.0_x64.msi
+#   .\sign-msi.ps1 -MsiPath .\dist\WumaTracker_2.3.0_x64-setup.exe
+#   (-Path works too)
 
 param(
     [Parameter(Mandatory = $true)]
+    [Alias('Path')]
     [string]$MsiPath,
     [string]$Thumbprint,
     [string]$DigestAlgorithm,

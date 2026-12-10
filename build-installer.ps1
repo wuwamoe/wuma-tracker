@@ -1,8 +1,6 @@
 # Builds the WPF installer app (installer/WumaTracker.Setup) as a single
-# self-contained exe. Replaces both the old `tauri build --bundles nsis`
-# path and the retired hand-authored NSIS attempt (build-nsis.ps1, kept in
-# git history but no longer used) — see specs/0005-wpf-installer.md in the
-# wuma-base workspace for why.
+# self-contained exe, the only Windows installer that ships — see
+# specs/0005-wpf-installer.md in the wuma-base workspace for why.
 #
 # Steps:
 #   1. Tauri build (no bundling — just the binary + frontend)
@@ -18,8 +16,9 @@
 #      a single-file win-x64 exe.
 #
 # The installer itself comes out unsigned here. The updater signature
-# (.exe.sig) is made the same way sign-msi.ps1 makes the MSI's, after
-# signtool runs on the installer exe (signing changes the file bytes).
+# (.exe.sig) is made by sign-msi.ps1, after signtool runs on the installer
+# exe (signing changes the file bytes). scripts/release-local.ps1 runs the
+# whole sequence.
 #
 # Usage:
 #   .\build-installer.ps1 [-Version 2.1.0] [-SkipAppBuild] [-SkipSign] [-DriverSysPath ...]
@@ -113,5 +112,5 @@ try {
 $OutFile = Join-Path $OutDir "WumaTracker_${Version}_x64-setup.exe"
 Copy-Item (Join-Path $OutDir "installer-publish\WumaTracker.Setup.exe") $OutFile -Force
 
-Write-Host "`n--- 완료 (설치 프로그램 자체는 미서명, sign-msi.ps1과 같은 방식으로 서명 필요) ---" -ForegroundColor Green
+Write-Host "`n--- 완료 (설치 프로그램 자체는 미서명, sign-msi.ps1로 서명 필요) ---" -ForegroundColor Green
 Write-Host "Setup: $OutFile"
