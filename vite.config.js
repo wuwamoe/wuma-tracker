@@ -18,6 +18,8 @@ export default defineConfig(async () => ({
       adapter: adapter(),
       alias: {
         "@/*": "./src/lib/*",
+        // SvelteKit 3 no longer provides $lib on its own.
+        $lib: "src/lib",
       },
     }),
     Icons({
