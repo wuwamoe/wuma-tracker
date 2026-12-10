@@ -1,15 +1,11 @@
 {
   "plugins": ["prettier-plugin-svelte"],
-  "pluginSearchDirs": ["."], 
-  "svelteSortOrder": "options-scripts-markup-styles", 
-  "svelteStrictMode": false, 
-  "svelteBracketNewLine": true,
+  "svelteSortOrder": "options-scripts-markup-styles",
   "svelteAllowShorthand": true,
   "svelteIndentScriptAndStyle": true,
-
-  "semi": true,           
-  "singleQuote": true,   
-  "tabWidth": 2,         
-  "printWidth": 80,      
-  "trailingComma": "all" 
+  "semi": true,
+  "singleQuote": true,
+  "tabWidth": 2,
+  "printWidth": 80,
+  "trailingComma": "all"
 }

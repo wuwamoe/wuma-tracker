@@ -130,8 +130,7 @@
       trackerError = '';
       errorLastUpdated = null;
       toast.success('자동으로 게임에 연결되었습니다.');
-    } catch (err) {
-    }
+    } catch (err) {}
   }
 
   async function connectExternal() {
@@ -352,7 +351,8 @@
     toast.promise(promise, {
       loading: '게임 실행 중... (최대 60초 소요)',
       success: '게임 실행됨!',
-      error: (err) => `게임 실행 실패: ${err instanceof Error ? err.message : String(err)}`,
+      error: (err) =>
+        `게임 실행 실패: ${err instanceof Error ? err.message : String(err)}`,
     });
   }
 
@@ -599,7 +599,9 @@
           <div class="space-y-2 pt-3">
             <Label class="text-sm font-medium">게임 경로</Label>
             {#if savedGamePath}
-              <p class="text-xs font-mono text-muted-foreground break-all">{savedGamePath}</p>
+              <p class="text-xs font-mono text-muted-foreground break-all">
+                {savedGamePath}
+              </p>
             {:else}
               <p class="text-xs text-muted-foreground">저장된 경로 없음</p>
             {/if}
@@ -617,27 +619,44 @@
 
           <div class="space-y-2 pt-3">
             <Label class="text-sm font-medium">그래픽 프리셋</Label>
-            <RadioGroup bind:value={graphicsPreset} class="grid grid-cols-4 gap-2">
+            <RadioGroup
+              bind:value={graphicsPreset}
+              class="grid grid-cols-4 gap-2"
+            >
               {#each graphicsPresets as preset}
                 <label
                   for="preset-{preset.value || 'none'}"
-                  class="flex items-center justify-center gap-2 rounded-md border px-2 py-1.5 text-sm cursor-pointer transition-colors hover:bg-accent {graphicsPreset === preset.value ? 'border-primary bg-primary/5' : 'border-border'}"
+                  class="flex items-center justify-center gap-2 rounded-md border px-2 py-1.5 text-sm cursor-pointer transition-colors hover:bg-accent {graphicsPreset ===
+                  preset.value
+                    ? 'border-primary bg-primary/5'
+                    : 'border-border'}"
                 >
-                  <RadioGroupItem value={preset.value} id="preset-{preset.value || 'none'}" />
+                  <RadioGroupItem
+                    value={preset.value}
+                    id="preset-{preset.value || 'none'}"
+                  />
                   {preset.label}
                 </label>
               {/each}
             </RadioGroup>
             <p class="text-xs text-muted-foreground">
-              게임 실행 시 -krqlv 인자로 전달됩니다. 게임에서 쓰는 그래픽 프리셋과 맞춰주세요.
+              게임 실행 시 -krqlv 인자로 전달됩니다. 게임에서 쓰는 그래픽
+              프리셋과 맞춰주세요.
             </p>
           </div>
 
           <div class="space-y-2 pt-3">
-            <Label for="launch-args" class="text-sm font-medium">추가 실행 인자 (선택)</Label>
-            <Input id="launch-args" bind:value={launchArgs} placeholder="공백으로 구분" />
+            <Label for="launch-args" class="text-sm font-medium"
+              >추가 실행 인자 (선택)</Label
+            >
+            <Input
+              id="launch-args"
+              bind:value={launchArgs}
+              placeholder="공백으로 구분"
+            />
             <p class="text-xs text-muted-foreground">
-              게임 실행 시 함께 전달할 명령 인자입니다. 비워두면 추가 인자 없이 실행됩니다.
+              게임 실행 시 함께 전달할 명령 인자입니다. 비워두면 추가 인자 없이
+              실행됩니다.
             </p>
           </div>
 
@@ -655,7 +674,8 @@
                 {doctorRunning ? '진단 중...' : '드라이버 진단 및 자동 해결'}
               </Button>
               <p class="text-xs text-muted-foreground">
-                위치가 잡히지 않을 때 드라이버 상태를 확인하고, 고칠 수 있는 문제는 자동으로 고칩니다.
+                위치가 잡히지 않을 때 드라이버 상태를 확인하고, 고칠 수 있는
+                문제는 자동으로 고칩니다.
               </p>
             </div>
           {/if}
@@ -685,7 +705,10 @@
           {#each gameCandidates as candidate}
             <label
               for={candidate}
-              class="flex items-center gap-3 rounded-md border px-3 py-2.5 cursor-pointer transition-colors hover:bg-accent {selectedCandidate === candidate ? 'border-primary bg-primary/5' : 'border-border'}"
+              class="flex items-center gap-3 rounded-md border px-3 py-2.5 cursor-pointer transition-colors hover:bg-accent {selectedCandidate ===
+              candidate
+                ? 'border-primary bg-primary/5'
+                : 'border-border'}"
             >
               <RadioGroupItem value={candidate} id={candidate} />
               <span class="font-mono text-xs break-all">{candidate}</span>
@@ -693,24 +716,36 @@
           {/each}
         </RadioGroup>
       {:else}
-        <p class="text-sm text-muted-foreground py-1">자동으로 탐지된 경로가 없습니다.</p>
+        <p class="text-sm text-muted-foreground py-1">
+          자동으로 탐지된 경로가 없습니다.
+        </p>
       {/if}
 
       <div class="relative py-2">
-        <div class="absolute inset-0 flex items-center"><span class="w-full border-t"></span></div>
+        <div class="absolute inset-0 flex items-center">
+          <span class="w-full border-t"></span>
+        </div>
         <div class="relative flex justify-center">
-          <span class="bg-background px-2 text-xs text-muted-foreground">또는</span>
+          <span class="bg-background px-2 text-xs text-muted-foreground"
+            >또는</span
+          >
         </div>
       </div>
 
-      <Button variant="outline" class="w-full" onclick={() => pickCustomPath(pickerMode)}>
+      <Button
+        variant="outline"
+        class="w-full"
+        onclick={() => pickCustomPath(pickerMode)}
+      >
         <IconFolder class="mr-2 h-4 w-4" />
         직접 선택...
       </Button>
     </div>
 
     <DialogFooter class="gap-2">
-      <Button variant="outline" onclick={() => (showGamePathPicker = false)}>취소</Button>
+      <Button variant="outline" onclick={() => (showGamePathPicker = false)}
+        >취소</Button
+      >
       <Button disabled={!selectedCandidate} onclick={confirmPickerSelection}>
         {pickerMode === 'launch' ? '선택 후 실행' : '저장'}
       </Button>
@@ -736,7 +771,9 @@
         <ul class="space-y-1 text-sm">
           {#each doctorReport.steps as s}
             <li class="flex gap-2">
-              <span class={s.ok ? 'text-green-600' : 'text-destructive'}>{s.ok ? '✓' : '✗'}</span>
+              <span class={s.ok ? 'text-green-600' : 'text-destructive'}
+                >{s.ok ? '✓' : '✗'}</span
+              >
               <span class="font-medium">{s.name}</span>
               <span class="text-muted-foreground">{s.detail}</span>
             </li>

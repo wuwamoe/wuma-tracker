@@ -11,7 +11,9 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(fileURLToPath(import.meta.url), '..', '..');
-const contracts = JSON.parse(readFileSync(join(root, 'scripts', 'contracts.json'), 'utf8'));
+const contracts = JSON.parse(
+  readFileSync(join(root, 'scripts', 'contracts.json'), 'utf8'),
+);
 const errors = [];
 const fail = (msg) => errors.push(msg);
 const read = (p) => readFileSync(join(root, p), 'utf8');
@@ -49,7 +51,9 @@ function expand(pattern) {
       .filter(Boolean)
       .map((s) => s.split('::').pop());
     if (JSON.stringify(names) !== JSON.stringify(contracts.handlers)) {
-      fail(`handler list changed:\n  expected ${contracts.handlers.join(', ')}\n  found    ${names.join(', ')}`);
+      fail(
+        `handler list changed:\n  expected ${contracts.handlers.join(', ')}\n  found    ${names.join(', ')}`,
+      );
     }
   }
 }
@@ -71,34 +75,53 @@ for (const row of contracts.mustAppear) {
 {
   const conf = JSON.parse(read('src-tauri/tauri.conf.json'));
   for (const [path, want] of Object.entries(contracts.tauriConf)) {
-    const got = path.split('.').reduce((v, k) => (v == null ? undefined : v[k]), conf);
+    const got = path
+      .split('.')
+      .reduce((v, k) => (v == null ? undefined : v[k]), conf);
     if (JSON.stringify(got) !== JSON.stringify(want)) {
-      fail(`tauri.conf.json ${path} is ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`);
+      fail(
+        `tauri.conf.json ${path} is ${JSON.stringify(got)}, expected ${JSON.stringify(want)}`,
+      );
     }
   }
-  const caps = JSON.parse(read('src-tauri/capabilities/default.json')).permissions;
+  const caps = JSON.parse(
+    read('src-tauri/capabilities/default.json'),
+  ).permissions;
   if (JSON.stringify(caps) !== JSON.stringify(contracts.capabilities)) {
-    fail(`capabilities/default.json permissions changed: ${JSON.stringify(caps)}`);
+    fail(
+      `capabilities/default.json permissions changed: ${JSON.stringify(caps)}`,
+    );
   }
 }
 
 // 4. Frozen driver files: committed blob ids, plus no uncommitted change.
 {
-  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' });
+  const git = (...args) =>
+    execFileSync('git', args, { cwd: root, encoding: 'utf8' });
   const { paths, blobs } = contracts.frozen;
   const listed = {};
-  for (const line of git('ls-tree', '-r', 'HEAD', '--', ...paths).split('\n').filter(Boolean)) {
+  for (const line of git('ls-tree', '-r', 'HEAD', '--', ...paths)
+    .split('\n')
+    .filter(Boolean)) {
     const [meta, path] = line.split('\t');
     listed[path] = meta.split(' ')[2];
   }
-  if (JSON.stringify(Object.keys(listed).sort()) !== JSON.stringify(Object.keys(blobs).sort())) {
+  if (
+    JSON.stringify(Object.keys(listed).sort()) !==
+    JSON.stringify(Object.keys(blobs).sort())
+  ) {
     fail(`frozen file set changed: ${Object.keys(listed).sort().join(', ')}`);
   }
   for (const [path, id] of Object.entries(blobs)) {
-    if (listed[path] !== id) fail(`frozen file ${path} changed (blob ${listed[path]}, expected ${id})`);
+    if (listed[path] !== id)
+      fail(
+        `frozen file ${path} changed (blob ${listed[path]}, expected ${id})`,
+      );
   }
   try {
-    execFileSync('git', ['diff', '--quiet', 'HEAD', '--', ...paths], { cwd: root });
+    execFileSync('git', ['diff', '--quiet', 'HEAD', '--', ...paths], {
+      cwd: root,
+    });
   } catch {
     fail(`uncommitted change under frozen paths: ${paths.join(', ')}`);
   }

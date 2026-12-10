@@ -1,0 +1,12 @@
+# Generated shadcn-svelte components: never edited or formatted.
+src/lib/components/ui
+build
+.svelte-kit
+node_modules
+src-tauri
+driver
+installer
+# Release scripts stay byte-identical; contracts.json is pinned data.
+scripts/build-latest-json.mjs
+scripts/version.mjs
+scripts/contracts.json
