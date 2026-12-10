@@ -123,12 +123,7 @@ fn call_driver_get_location() -> Result<crate::types::PlayerInfo, NativeError> {
         });
     }
 
-    // 드라이버가 NUL로 채운 ASCII만 넣어 준다. 비어 있으면 이름을 못 읽은 것이고, 좌표는 그대로 유효하다.
-    let name_len = resp.world_name.iter().position(|&c| c == 0).unwrap_or(WORLD_NAME_LEN);
-    let world = std::str::from_utf8(&resp.world_name[..name_len])
-        .ok()
-        .filter(|name| !name.is_empty())
-        .map(str::to_owned);
+    let world = decode_world_name(&resp.world_name);
 
     Ok(crate::types::PlayerInfo {
         x: resp.x,
@@ -139,6 +134,15 @@ fn call_driver_get_location() -> Result<crate::types::PlayerInfo, NativeError> {
         roll: resp.roll,
         world,
     })
+}
+
+/// 드라이버가 NUL로 채운 ASCII만 넣어 준다. 비어 있으면 이름을 못 읽은 것이고, 좌표는 그대로 유효하다.
+fn decode_world_name(world_name: &[u8; WORLD_NAME_LEN]) -> Option<String> {
+    let name_len = world_name.iter().position(|&c| c == 0).unwrap_or(WORLD_NAME_LEN);
+    std::str::from_utf8(&world_name[..name_len])
+        .ok()
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
 }
 
 /// 드라이버의 stage 코드는 `driver/src/main.rs`의 `read_player_world_position`
@@ -229,5 +233,50 @@ pub fn probe_device() -> Result<(), i32> {
             Ok(())
         }
         Err(_) => Err(std::io::Error::last_os_error().raw_os_error().unwrap_or(0)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// App-side mirror of the driver ABI in driver/shared/ioctls.rs.
+    #[test]
+    fn driver_abi_mirror() {
+        assert_eq!(mem::size_of::<GetLocationResponse>(), 92);
+        assert_eq!(IOCTL_GET_LOCATION, 0x0022_2008);
+        assert_eq!(DEVICE_NAME, r"\\.\WumaDisplayService");
+        assert_eq!(WORLD_NAME_LEN, 64);
+        assert_eq!(STAGE_DRIVER_UNAVAILABLE, 0xFF);
+        assert_eq!(STAGE_TARGET_MISSING, 0xFE);
+    }
+
+    #[test]
+    fn decode_world_name_cases() {
+        let mut buf = [0u8; WORLD_NAME_LEN];
+        assert_eq!(decode_world_name(&buf), None);
+        buf[..11].copy_from_slice(b"AkiWorld_WP");
+        assert_eq!(decode_world_name(&buf).as_deref(), Some("AkiWorld_WP"));
+        let full = [b'A'; WORLD_NAME_LEN];
+        assert_eq!(decode_world_name(&full).map(|s| s.len()), Some(WORLD_NAME_LEN));
+        let mut bad = [0u8; WORLD_NAME_LEN];
+        bad[0] = 0xFF;
+        assert_eq!(decode_world_name(&bad), None);
+    }
+
+    /// Stages 9 and 10 can come from the driver but are labelled unknown
+    /// today (WUMA-76). 0 never reaches this function in practice.
+    #[test]
+    fn describe_driver_stage_today_incl_unknown_9_and_10() {
+        assert_eq!(describe_driver_stage(0), "드라이버 체인 실패 (알 수 없는 stage=0)");
+        assert_eq!(describe_driver_stage(1), "메인 모듈 베이스 또는 World Anchor 탐색 실패");
+        for s in 2..=7u8 {
+            assert_eq!(describe_driver_stage(s), format!("포인터 체인 {}단계 역참조 실패", s - 1));
+        }
+        assert_eq!(describe_driver_stage(8), "좌표 트랜스폼(FTransform) 읽기 실패");
+        assert_eq!(describe_driver_stage(9), "드라이버 체인 실패 (알 수 없는 stage=9)");
+        assert_eq!(describe_driver_stage(10), "드라이버 체인 실패 (알 수 없는 stage=10)");
+        assert_eq!(describe_driver_stage(0xFE), "드라이버 체인 실패 (알 수 없는 stage=254)");
+        assert_eq!(describe_driver_stage(0xFF), "드라이버 체인 실패 (알 수 없는 stage=255)");
     }
 }

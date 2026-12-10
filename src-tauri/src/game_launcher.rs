@@ -1,5 +1,23 @@
 use anyhow::Result;
 
+/// `-krqlv=` 그래픽 프리셋으로 허용되는 값.
+pub const GRAPHICS_PRESETS: [&str; 3] = ["sd", "hd", "uhd"];
+
+/// 저장된 그래픽 프리셋과 커스텀 실행 인자로 게임 실행 인자 문자열을 만든다.
+/// 프리셋은 `-krqlv=<preset>`으로 앞에 붙이고, 둘 다 없으면 `None`.
+pub fn build_launch_args(preset: Option<&str>, launch_args: Option<&str>) -> Option<String> {
+    let preset_arg = preset
+        .filter(|p| GRAPHICS_PRESETS.contains(p))
+        .map(|p| format!("-krqlv={}", p));
+    let joined = [preset_arg, launch_args.map(str::to_owned)]
+        .into_iter()
+        .flatten()
+        .filter(|s| !s.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!joined.is_empty()).then_some(joined)
+}
+
 #[cfg(windows)]
 const WIN_RELATIVE: &str = "Program Files\\Wuthering Waves\\Wuthering Waves Game\\Client\\Binaries\\Win64\\Client-Win64-Shipping.exe";
 
@@ -101,4 +119,49 @@ pub fn spawn_game(path: &str, args: Option<&str>) -> Result<()> {
         .spawn()
         .map_err(|e| anyhow::anyhow!("게임 실행 실패: {}", e))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_launch_args_presets() {
+        assert_eq!(build_launch_args(Some("sd"), None).as_deref(), Some("-krqlv=sd"));
+        assert_eq!(build_launch_args(Some("hd"), None).as_deref(), Some("-krqlv=hd"));
+        assert_eq!(build_launch_args(Some("uhd"), None).as_deref(), Some("-krqlv=uhd"));
+    }
+
+    #[test]
+    fn build_launch_args_drops_unknown_preset() {
+        assert_eq!(build_launch_args(Some("4k"), None), None);
+        assert_eq!(build_launch_args(Some(""), Some("-foo")).as_deref(), Some("-foo"));
+    }
+
+    #[test]
+    fn build_launch_args_joins_with_one_space() {
+        assert_eq!(
+            build_launch_args(Some("hd"), Some("-dx12 \"a b\"")).as_deref(),
+            Some("-krqlv=hd -dx12 \"a b\"")
+        );
+    }
+
+    #[test]
+    fn build_launch_args_blank_and_empty() {
+        assert_eq!(build_launch_args(None, None), None);
+        assert_eq!(build_launch_args(None, Some("   ")), None);
+        assert_eq!(build_launch_args(Some("uhd"), Some("  ")).as_deref(), Some("-krqlv=uhd"));
+    }
+
+    #[test]
+    fn split_launch_args_quotes_and_spaces() {
+        assert_eq!(split_launch_args(None), Vec::<String>::new());
+        assert_eq!(split_launch_args(Some("")), Vec::<String>::new());
+        assert_eq!(split_launch_args(Some("  -a   -b  ")), vec!["-a", "-b"]);
+        assert_eq!(
+            split_launch_args(Some(r#"-krqlv=uhd "foo bar" x"#)),
+            vec!["-krqlv=uhd", "foo bar", "x"]
+        );
+        assert_eq!(split_launch_args(Some(r#""""#)), vec![""]);
+    }
 }

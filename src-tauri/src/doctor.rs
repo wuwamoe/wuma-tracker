@@ -608,3 +608,60 @@ unsafe fn wide_ptr_to_string(p: *const u16) -> String {
         String::from_utf16_lossy(std::slice::from_raw_parts(p, len))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn blocker(label: &'static str, running: bool) -> Blocker {
+        Blocker { label, service: "svc".into(), running }
+    }
+
+    #[test]
+    fn normalize_image_path_forms() {
+        let want = r"c:\program files\wumatracker\wumadisplayservice.sys";
+        for p in [
+            r"\??\C:\Program Files\WumaTracker\WumaDisplayService.sys",
+            r"\\?\C:\Program Files\WumaTracker\WumaDisplayService.sys",
+            r#""C:\Program Files\WumaTracker\WumaDisplayService.sys""#,
+            r"  C:\PROGRAM FILES\WumaTracker\WumaDisplayService.sys ",
+        ] {
+            assert_eq!(normalize_image_path(p), want, "{p}");
+        }
+    }
+
+    #[test]
+    fn start_failure_verdicts() {
+        assert!(start_failure_verdict(5, &[blocker("X", true)]).starts_with("드라이버를 시작할 권한이 없습니다 (오류 5)"));
+        assert!(start_failure_verdict(577, &[]).starts_with("Windows가 드라이버 로드를 막았습니다 (오류 577)"));
+        assert!(start_failure_verdict(1275, &[]).starts_with("Windows가 드라이버 로드를 막았습니다 (오류 1275)"));
+        assert!(start_failure_verdict(2, &[blocker("360 Total Security", true)])
+            .starts_with("360 Total Security이(가) 드라이버 로드를 막고 있는 것으로 보입니다 (오류 2)"));
+        // Installed but stopped is not blamed.
+        assert!(start_failure_verdict(2, &[blocker("360 Total Security", false)])
+            .starts_with("드라이버를 시작하지 못했습니다 (오류 2)"));
+    }
+
+    /// The Windows build and HVCI lines read the live registry, so they are
+    /// masked.
+    #[test]
+    fn render_report_snapshot() {
+        let steps = vec![step("드라이버 파일", true, "있음 (1 bytes)"), step("서비스 시작", false, "시작 실패 (오류 2)")];
+        let fixed = vec!["드라이버 서비스 새로 등록".to_string()];
+        let text = render_report("9.9.9", false, "결론 문장", &steps, &fixed, &[blocker("FACEIT Anti-Cheat", false)]);
+        let masked: Vec<String> = text
+            .lines()
+            .map(|l| {
+                if l.starts_with("Windows 빌드:") || l.starts_with("메모리 무결성(HVCI):") {
+                    l.split(':').next().unwrap().to_string() + ": *"
+                } else {
+                    l.to_string()
+                }
+            })
+            .collect();
+        assert_eq!(
+            masked.join("\n"),
+            "[명조 맵스 트래커 드라이버 진단]\n앱 버전: 9.9.9\nWindows 빌드: *\n메모리 무결성(HVCI): *\n결과: 실패\n결론: 결론 문장\n\n단계:\n- [OK] 드라이버 파일: 있음 (1 bytes)\n- [실패] 서비스 시작: 시작 실패 (오류 2)\n\n자동 조치:\n- 드라이버 서비스 새로 등록\n\n충돌 가능 프로그램:\n- FACEIT Anti-Cheat (svc): 설치됨"
+        );
+    }
+}

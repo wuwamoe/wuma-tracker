@@ -167,3 +167,119 @@ fn quat_to_euler(x: f32, y: f32, z: f32, w: f32) -> (f32, f32, f32) {
 
     (roll * 180.0 / PI, pitch * 180.0 / PI, yaw * 180.0 / PI)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offset(name: &str) -> WuwaOffset {
+        WuwaOffset {
+            name: name.to_string(),
+            global_gworld: 0x100,
+            uworld_persistentlevel: 0x38,
+            uworld_owninggameinstance: 0x1B8,
+            ulevel_lastworldorigin: 0xC8,
+            ugameinstance_localplayers: 0x40,
+            uplayer_playercontroller: 0x38,
+            aplayercontroller_acknowlegedpawn: 0x340,
+            aactor_rootcomponent: 0x1A0,
+            uscenecomponent_componenttoworld: 0x1E0,
+        }
+    }
+
+    fn transform() -> FTransformDouble {
+        FTransformDouble {
+            rot_x: 0.0, rot_y: 0.0, rot_z: 0.0, rot_w: 1.0,
+            loc_x: 10.0, loc_y: 20.0, loc_z: 30.0,
+            scale_x: 1.0, scale_y: 1.0, scale_z: 1.0,
+        }
+    }
+
+    fn err() -> NativeError {
+        ValueReadError { message: "read failed".into() }
+    }
+
+    #[test]
+    fn classify_ptr_classes() {
+        assert_eq!(classify_ptr(0), "NULL");
+        assert_eq!(classify_ptr(0xFFFF), "~NULL");
+        assert_eq!(classify_ptr(0x0000_8000_0000_0000), "!canon");
+        assert_eq!(classify_ptr(0x1_0008), "!align");
+        assert_eq!(classify_ptr(0x1_0000), "ok");
+    }
+
+    #[test]
+    fn quat_to_euler_identity_and_yaw() {
+        assert_eq!(quat_to_euler(0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0));
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        let (roll, pitch, yaw) = quat_to_euler(0.0, 0.0, h, h);
+        assert!(roll.abs() < 1e-3 && pitch.abs() < 1e-3 && (yaw - 90.0).abs() < 1e-3);
+    }
+
+    /// Every pointer read returns address + 0x1000, so the chain is fully
+    /// determined by the offsets.
+    #[test]
+    fn walk_pointer_chain_success_adds_world_origin() {
+        let info = walk_pointer_chain(
+            |a| Ok(a + 0x1000),
+            |_| Ok(transform()),
+            |_| Ok(FIntVector { x: 1, y: 2, z: 3 }),
+            0x10_0000,
+            &offset("v"),
+        )
+        .unwrap();
+        assert_eq!((info.x, info.y, info.z), (11.0, 22.0, 33.0));
+        assert_eq!((info.roll, info.pitch, info.yaw), (0.0, 0.0, 0.0));
+        assert!(info.world.is_none());
+    }
+
+    #[test]
+    fn walk_pointer_chain_reports_failing_link() {
+        let mut n = 0;
+        let e = walk_pointer_chain(
+            |_| {
+                n += 1;
+                if n == 5 { Ok(0) } else if n == 6 { Err(err()) } else { Ok(0x2_0000) }
+            },
+            |_| Ok(transform()),
+            |_| Ok(FIntVector { x: 0, y: 0, z: 0 }),
+            0x10_0000,
+            &offset("v"),
+        )
+        .unwrap_err();
+        match e {
+            PointerChainError { message } => {
+                assert!(message.starts_with("chain['RootComponent' 0+1A0 NULL]"), "{message}");
+            }
+            other => panic!("{other}"),
+        }
+    }
+
+    #[test]
+    fn select_and_walk_caches_the_working_offset() {
+        let offsets = [offset("bad"), offset("good")];
+        let mut cached = None;
+        let info = select_and_walk(
+            &mut cached,
+            &offsets,
+            |o| if o.name == "good" { Ok(0x10_0000) } else { Err(err()) },
+            |a| Ok(a + 0x1000),
+            |_| Ok(transform()),
+            |_| Ok(FIntVector { x: 0, y: 0, z: 0 }),
+        )
+        .unwrap();
+        assert_eq!(info.x, 10.0);
+        assert_eq!(cached.map(|o| o.name), Some("good".to_string()));
+    }
+
+    #[test]
+    fn select_and_walk_returns_first_error_or_fallback() {
+        let mut cached = None;
+        let e = select_and_walk(&mut cached, &[offset("a")], |_| Err(err()), |a| Ok(a), |_| Ok(transform()), |_| Ok(FIntVector { x: 0, y: 0, z: 0 }))
+            .unwrap_err();
+        assert!(matches!(e, ValueReadError { .. }));
+        let e = select_and_walk(&mut cached, &[], |_| Err(err()), |a| Ok(a), |_| Ok(transform()), |_| Ok(FIntVector { x: 0, y: 0, z: 0 }))
+            .unwrap_err();
+        assert_eq!(e.to_string(), "사용 가능한 버전 값을 찾지 못했습니다.");
+    }
+}

@@ -40,8 +40,6 @@ use windows::core::AgileReference;
 
 #[cfg(windows)]
 const GAME_PROCESS_NAME: &str = "Client-Win64-Shipping.exe";
-/// `-krqlv=` 그래픽 프리셋으로 허용되는 값.
-const GRAPHICS_PRESETS: [&str; 3] = ["sd", "hd", "uhd"];
 #[cfg(target_os = "macos")]
 const GAME_PROCESS_NAME: &str = "Client-Mac-Shipping";
 
@@ -139,18 +137,10 @@ async fn launch_and_attach(app_handle: AppHandle, path: String) -> Result<(), St
     // 프리셋은 `-krqlv=<preset>`으로 앞에 붙이고, 둘 다 없으면 인자 없이 실행.
     let mut launch_args = None;
     if let Ok(config) = util::get_config(app_handle.clone()).await {
-        let preset_arg = config
-            .graphics_preset
-            .as_deref()
-            .filter(|p| GRAPHICS_PRESETS.contains(p))
-            .map(|p| format!("-krqlv={}", p));
-        let joined = [preset_arg, config.launch_args.clone()]
-            .into_iter()
-            .flatten()
-            .filter(|s| !s.trim().is_empty())
-            .collect::<Vec<_>>()
-            .join(" ");
-        launch_args = (!joined.is_empty()).then_some(joined);
+        launch_args = game_launcher::build_launch_args(
+            config.graphics_preset.as_deref(),
+            config.launch_args.as_deref(),
+        );
         let _ = util::write_config(
             app_handle.clone(),
             LocalStorageConfig { game_path: Some(path.clone()), ..config },

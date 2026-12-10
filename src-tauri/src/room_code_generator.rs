@@ -72,3 +72,25 @@ pub fn generate_room_code_base36() -> String {
     // 4. 결합된 숫자를 8자리의 Base36 문자로 인코딩
     to_base36_string(combined_value, CODE_LENGTH)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn room_code_is_8_base36_chars() {
+        for _ in 0..50 {
+            let code = generate_room_code_base36();
+            assert_eq!(code.len(), CODE_LENGTH);
+            assert!(code.bytes().all(|c| BASE36_CHARS.contains(&c)), "{code}");
+        }
+    }
+
+    #[test]
+    fn to_base36_pads_and_encodes() {
+        assert_eq!(to_base36_string(0, 5), "00000");
+        assert_eq!(to_base36_string(35, 3), "00Z");
+        assert_eq!(to_base36_string(36, 3), "010");
+        assert_eq!(to_base36_string(TIMESTAMP_MODULO - 1, 5), "ZZZZZ");
+    }
+}
