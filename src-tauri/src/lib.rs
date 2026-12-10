@@ -1,3 +1,4 @@
+mod config;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(windows)]
@@ -24,6 +25,7 @@ use std::sync::Arc;
 
 use crate::rtc_supervisor::RtcSupervisor;
 use crate::types::SupervisorCommand;
+use config::LocalStorageConfig;
 use tauri::{
     AppHandle, Emitter, Manager, WindowEvent,
     menu::{Menu, MenuItem},
@@ -32,8 +34,7 @@ use tauri::{
 use tauri_plugin_notification::NotificationExt;
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
-use types::{GlobalState, LocalStorageConfig};
-use util::get_config;
+use types::GlobalState;
 
 #[cfg(windows)]
 const GAME_PROCESS_NAME: &str = win_proc_driver::ioctls::TARGET_PROCESS_NAME;
@@ -83,7 +84,7 @@ async fn write_config(
     graphics_preset: Option<String>,
     exit_with_game: Option<bool>,
 ) -> Result<(), String> {
-    let Ok(_) = util::write_config(
+    let Ok(_) = config::save(
         app_handle,
         LocalStorageConfig {
             ip,
@@ -132,12 +133,13 @@ async fn launch_and_attach(app_handle: AppHandle, path: String) -> Result<(), St
     // 저장된 설정에서 그래픽 프리셋과 커스텀 실행 인자를 읽어 실행에 사용한다.
     // 프리셋은 `-krqlv=<preset>`으로 앞에 붙이고, 둘 다 없으면 인자 없이 실행.
     let mut launch_args = None;
-    if let Ok(config) = util::get_config(app_handle.clone()).await {
+    // QUIRK(WUMA-68): with no config.json, launch args and the gamePath write are skipped.
+    if let Ok(config) = config::load(app_handle.clone()).await {
         launch_args = game_launcher::build_launch_args(
             config.graphics_preset.as_deref(),
             config.launch_args.as_deref(),
         );
-        let _ = util::write_config(
+        let _ = config::save(
             app_handle.clone(),
             LocalStorageConfig {
                 game_path: Some(path.clone()),
@@ -195,7 +197,8 @@ async fn restart_external_signaling_client(app_handle: AppHandle) -> Result<Stri
 
 #[tauri::command]
 async fn channel_get_config(app_handle: AppHandle) -> Result<LocalStorageConfig, String> {
-    get_config(app_handle).await.map_err(|e| e.to_string())
+    // QUIRK(WUMA-68): a missing config.json is an error the frontend shows as a toast.
+    config::load(app_handle).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -363,8 +366,8 @@ pub async fn run() {
 
             let handle = app.handle().clone();
             tokio::spawn(async move {
-                let config = get_config(handle.clone()).await.unwrap_or_default();
-                let (listen_ip, listen_port) = util::listen_addr(&config);
+                let config = config::load_or_default(handle.clone()).await;
+                let (listen_ip, listen_port) = config::listen_addr(&config);
 
                 let start_in_tray = config.start_in_tray.unwrap_or(false);
                 if !start_in_tray {

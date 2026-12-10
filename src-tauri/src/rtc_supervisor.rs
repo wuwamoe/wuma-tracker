@@ -128,7 +128,7 @@ impl RtcSupervisor {
                             util::mutate_global_state(&app_handle, |s| s.proc_state = crate::types::PROC_DETACHED);
                             // "게임 종료 시 트래커도 종료": 트레이 메뉴 "종료"와 같은 경로로
                             // 나가므로 run_return 이후의 드라이버 정지/정리도 그대로 탄다.
-                            let exit_with_game = util::get_config(app_handle.clone())
+                            let exit_with_game = crate::config::load(app_handle.clone())
                                 .await
                                 .ok()
                                 .and_then(|c| c.exit_with_game)
@@ -180,8 +180,8 @@ impl RtcSupervisor {
                             let _ = responder.send(result);
                         }
                         SupervisorCommand::RestartSignalingServer => {
-                            let config = util::get_config(app_handle.clone()).await.unwrap_or_default();
-                            let (listen_ip, listen_port) = util::listen_addr(&config);
+                            let config = crate::config::load_or_default(app_handle.clone()).await;
+                            let (listen_ip, listen_port) = crate::config::listen_addr(&config);
                             if let Err(e) = self.signaling_handler.restart_local_server(
                                 app_handle.clone(),
                                 listen_ip,

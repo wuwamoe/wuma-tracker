@@ -48,21 +48,6 @@ pub struct FTransformDouble {
     pub scale_z: f32,
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct LocalStorageConfig {
-    pub ip: Option<String>,
-    pub port: Option<u16>,
-    pub use_secure_connection: Option<bool>,
-    pub auto_attach_enabled: Option<bool>,
-    pub start_in_tray: Option<bool>,
-    pub game_path: Option<String>,
-    pub launch_args: Option<String>,
-    pub graphics_preset: Option<String>,
-    /// 연결된 게임이 종료되면 트래커도 함께 종료한다 (기본: 꺼짐).
-    pub exit_with_game: Option<bool>,
-}
-
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
 #[serde(tag = "type", content = "data")]
 #[serde(rename_all = "kebab-case")]
@@ -157,22 +142,6 @@ pub struct ExternalSession {
     pub shutdown_handle: JoinHandle<()>,
     /// 의도적 종료 시 cancel() 호출 → 자동 재연결 방지
     pub cancel: CancellationToken,
-}
-
-impl Default for LocalStorageConfig {
-    fn default() -> LocalStorageConfig {
-        LocalStorageConfig {
-            ip: None,
-            port: None,
-            use_secure_connection: None,
-            auto_attach_enabled: None,
-            start_in_tray: None,
-            game_path: None,
-            launch_args: None,
-            graphics_preset: None,
-            exit_with_game: None,
-        }
-    }
 }
 
 #[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]

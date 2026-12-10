@@ -8,10 +8,9 @@
 
 use serde_json::{Value, json};
 
+use crate::config::LocalStorageConfig;
 use crate::offsets::TrackerConfig;
-use crate::types::{
-    GlobalState, LocalStorageConfig, PlayerInfo, RtcSignal, SERVER_ID, SignalPacket,
-};
+use crate::types::{GlobalState, PlayerInfo, RtcSignal, SERVER_ID, SignalPacket};
 
 fn player(world: Option<&str>) -> PlayerInfo {
     PlayerInfo {
