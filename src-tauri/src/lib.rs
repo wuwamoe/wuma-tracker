@@ -36,7 +36,7 @@ use types::{GlobalState, LocalStorageConfig};
 use util::get_config;
 
 #[cfg(windows)]
-const GAME_PROCESS_NAME: &str = "Client-Win64-Shipping.exe";
+const GAME_PROCESS_NAME: &str = win_proc_driver::ioctls::TARGET_PROCESS_NAME;
 #[cfg(target_os = "macos")]
 const GAME_PROCESS_NAME: &str = "Client-Mac-Shipping";
 
@@ -208,13 +208,19 @@ fn channel_set_global_state(app_handle: AppHandle, value: GlobalState) {
     util::set_global_state(&app_handle, value);
 }
 
+/// Same as `identifier` in tauri.conf.json; names the log directory.
+const APP_IDENTIFIER: &str = "com.wumadevs.wumatracker";
+const MAIN_WINDOW_LABEL: &str = "main";
+const TRAY_ID_SHOW: &str = "show";
+const TRAY_ID_QUIT: &str = "quit";
+
 fn init_logger() {
     use flexi_logger::{Cleanup, Criterion, FileSpec, Logger, Naming};
 
     #[cfg(windows)]
     let log_dir = std::env::var_os("APPDATA").map(|d| {
         std::path::PathBuf::from(d)
-            .join("com.wumadevs.wumatracker")
+            .join(APP_IDENTIFIER)
             .join("logs")
     });
 
@@ -223,7 +229,7 @@ fn init_logger() {
         std::path::PathBuf::from(d)
             .join("Library")
             .join("Logs")
-            .join("com.wumadevs.wumatracker")
+            .join(APP_IDENTIFIER)
     });
 
     let file_spec = if let Some(dir) = log_dir {
@@ -267,7 +273,7 @@ pub async fn run() {
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             let _ = app
-                .get_webview_window("main")
+                .get_webview_window(MAIN_WINDOW_LABEL)
                 .expect("no main window")
                 .set_focus();
         }));
@@ -299,7 +305,7 @@ pub async fn run() {
             tokio::spawn(async move {
                 while state_rx.changed().await.is_ok() {
                     let state = state_rx.borrow_and_update().clone();
-                    let _ = emit_handle.emit("handle-global-state-change", state);
+                    let _ = emit_handle.emit(types::EVENT_GLOBAL_STATE_CHANGE, state);
                 }
             });
 
@@ -308,19 +314,19 @@ pub async fn run() {
                 offset_manager::start_offset_loading(handle, offsets_for_setup).await;
             });
 
-            let quit_menu = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
-            let show_menu = MenuItem::with_id(app, "show", "창 표시", true, None::<&str>)?;
+            let quit_menu = MenuItem::with_id(app, TRAY_ID_QUIT, "종료", true, None::<&str>)?;
+            let show_menu = MenuItem::with_id(app, TRAY_ID_SHOW, "창 표시", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_menu, &quit_menu])?;
 
             let _tray = TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .on_menu_event(|app, event| {
-                    let window = app.get_webview_window("main").unwrap();
+                    let window = app.get_webview_window(MAIN_WINDOW_LABEL).unwrap();
                     match event.id.as_ref() {
-                        "quit" => {
+                        TRAY_ID_QUIT => {
                             app.exit(0);
                         }
-                        "show" => {
+                        TRAY_ID_SHOW => {
                             window.show().unwrap();
                             window.set_focus().unwrap();
                         }
@@ -336,7 +342,7 @@ pub async fn run() {
                         ..
                     } => {
                         let app = tray.app_handle();
-                        if let Some(window) = app.get_webview_window("main") {
+                        if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
                             let _ = window.show();
                             let _ = window.set_focus();
                         }
@@ -345,7 +351,7 @@ pub async fn run() {
                 })
                 .build(app)?;
 
-            if let Some(window) = app.get_webview_window("main") {
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
                 let window_handle = window.clone();
                 window.on_window_event(move |event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
@@ -358,10 +364,11 @@ pub async fn run() {
             let handle = app.handle().clone();
             tokio::spawn(async move {
                 let config = get_config(handle.clone()).await.unwrap_or_default();
+                let (listen_ip, listen_port) = util::listen_addr(&config);
 
                 let start_in_tray = config.start_in_tray.unwrap_or(false);
                 if !start_in_tray {
-                    if let Some(window) = handle.get_webview_window("main") {
+                    if let Some(window) = handle.get_webview_window(MAIN_WINDOW_LABEL) {
                         let _ = window.show();
                         let _ = window.set_focus();
                     }
@@ -378,8 +385,8 @@ pub async fn run() {
                 rtc_supervisor
                     .run(
                         handle,
-                        config.ip.unwrap_or(String::from("127.0.0.1")),
-                        config.port.unwrap_or(46821),
+                        listen_ip,
+                        listen_port,
                         supervisor_rx,
                         supervisor_token,
                     )

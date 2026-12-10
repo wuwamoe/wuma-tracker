@@ -21,6 +21,22 @@ use tower_http::cors::{Any, CorsLayer};
 use uuid::Uuid;
 
 const PING_INTERVAL_SECS: u64 = 15;
+
+/// wuma-concourse; the tracker joins a room as `role=server`.
+pub(crate) const CONCOURSE_BASE_URL: &str = "wss://concourse.wuwa.moe/";
+
+pub(crate) fn concourse_url(code: &str) -> String {
+    format!("{}{}?role=server", CONCOURSE_BASE_URL, code)
+}
+
+/// The room code back out of a `concourse_url`.
+pub(crate) fn room_code_from_url(url: &str) -> String {
+    url.trim_end_matches("?role=server")
+        .rsplit('/')
+        .next()
+        .unwrap_or("")
+        .to_string()
+}
 pub(crate) const MAX_RECONNECT_ATTEMPTS: u32 = 3;
 
 pub(crate) struct SignalingHandler {
@@ -66,13 +82,13 @@ impl SignalingHandler {
         match self.start_local_server_impl(ip, port).await {
             Ok(addr) => {
                 util::mutate_global_state(&app_handle, |s| {
-                    s.server_state = 1;
+                    s.server_state = crate::types::SERVER_LISTENING;
                     s.connection_url = Some(addr.clone());
                 });
             }
             Err(err) => {
                 util::mutate_global_state(&app_handle, |s| {
-                    s.server_state = 0;
+                    s.server_state = crate::types::SERVER_DOWN;
                     s.connection_url = None;
                 });
                 return Err(err);
@@ -472,6 +488,16 @@ mod tests {
         let bye = next_inbound(&mut inbound).await;
         assert!(matches!(bye.msg, RtcSignal::PeerLeft));
         assert_eq!(bye.from, client_id);
+    }
+
+    #[test]
+    fn concourse_url_matches_the_old_format() {
+        let code = "ABCD1234";
+        assert_eq!(
+            concourse_url(code),
+            format!("wss://concourse.wuwa.moe/{}?role=server", code)
+        );
+        assert_eq!(room_code_from_url(&concourse_url(code)), code);
     }
 
     #[tokio::test]

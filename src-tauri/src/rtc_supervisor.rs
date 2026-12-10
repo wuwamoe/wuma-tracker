@@ -70,7 +70,7 @@ impl RtcSupervisor {
         {
             log::error!("Failed to start SignalingHandler: {}", e);
             if let Err(emit_err) = app_handle.emit(
-                "report-error-toast",
+                crate::types::EVENT_ERROR_TOAST,
                 format!("서버 시작 실패 (포트 {}): {}", port, e),
             ) {
                 log::error!("Failed to emit error to frontend: {}", emit_err);
@@ -115,7 +115,7 @@ impl RtcSupervisor {
                 Some(msg) = self.collector_rx.recv() => {
                     match msg {
                         CollectorMessage::Data(player_info) => {
-                            if let Err(e) = app_handle.emit("handle-location-change", player_info.clone()) {
+                            if let Err(e) = app_handle.emit(crate::types::EVENT_LOCATION_CHANGE, player_info.clone()) {
                                 log::error!("Error sending location to frontend: {}", e);
                             }
                             if let Err(e) = self.peer_manager.broadcast_data(&player_info).await {
@@ -125,7 +125,7 @@ impl RtcSupervisor {
                         CollectorMessage::Terminated => {
                             log::error!("Process terminated. Detaching...");
                             self.detach_process().await;
-                            util::mutate_global_state(&app_handle, |s| s.proc_state = 0);
+                            util::mutate_global_state(&app_handle, |s| s.proc_state = crate::types::PROC_DETACHED);
                             // "게임 종료 시 트래커도 종료": 트레이 메뉴 "종료"와 같은 경로로
                             // 나가므로 run_return 이후의 드라이버 정지/정리도 그대로 탄다.
                             let exit_with_game = util::get_config(app_handle.clone())
@@ -139,7 +139,7 @@ impl RtcSupervisor {
                             }
                         }
                         CollectorMessage::TemporalError(e) => {
-                            if let Err(e) = app_handle.emit("handle-tracker-error", e.clone()) {
+                            if let Err(e) = app_handle.emit(crate::types::EVENT_TRACKER_ERROR, e.clone()) {
                                 log::error!("Error sending collector error to frontend: {}", e);
                             }
                         }
@@ -152,11 +152,7 @@ impl RtcSupervisor {
 
                 Some((url, attempt)) = self.reconnect_rx.recv() => {
                     log::info!("[External] 자동 재연결 시도 {}/{}", attempt, crate::signaling_handler::MAX_RECONNECT_ATTEMPTS);
-                    let code = url.trim_end_matches("?role=server")
-                        .rsplit('/')
-                        .next()
-                        .unwrap_or("")
-                        .to_string();
+                    let code = crate::signaling_handler::room_code_from_url(&url);
                     match self.signaling_handler.connect_to_external_server(
                         app_handle.clone(),
                         url,
@@ -185,20 +181,22 @@ impl RtcSupervisor {
                         }
                         SupervisorCommand::RestartSignalingServer => {
                             let config = util::get_config(app_handle.clone()).await.unwrap_or_default();
+                            let (listen_ip, listen_port) = util::listen_addr(&config);
                             if let Err(e) = self.signaling_handler.restart_local_server(
                                 app_handle.clone(),
-                                config.ip.unwrap_or(String::from("127.0.0.1")),
-                                config.port.unwrap_or(46821),
+                                listen_ip,
+                                listen_port,
                             ).await {
                                 log::error!("Restart local signaling server failed: {}", e);
-                                if let Err(emit_err) = app_handle.emit("report-error-toast", format!("서버 시작 실패 (포트 {}): {}", port, e)) {
+                                // QUIRK(WUMA-67): shows run()'s startup port, not listen_port.
+                                if let Err(emit_err) = app_handle.emit(crate::types::EVENT_ERROR_TOAST, format!("서버 시작 실패 (포트 {}): {}", port, e)) {
                                     log::error!("Failed to emit error to frontend: {}", emit_err);
                                 }
                             }
                         }
                         SupervisorCommand::RestartExternalConnection(responder) => {
                             let code = generate_room_code_base36();
-                            let url = format!("wss://concourse.wuwa.moe/{}?role=server", code);
+                            let url = crate::signaling_handler::concourse_url(&code);
                             match self.signaling_handler.connect_to_external_server(
                                 app_handle.clone(),
                                 url,
@@ -295,7 +293,9 @@ impl RtcSupervisor {
                 *self.collector_state.instance.lock().await = Some(collector);
                 log::info!("Process attached successfully.");
                 self.try_start_collector().await;
-                util::mutate_global_state(&app_handle, |s| s.proc_state = 1);
+                util::mutate_global_state(&app_handle, |s| {
+                    s.proc_state = crate::types::PROC_ATTACHED
+                });
                 Ok(())
             }
             Err(e) => Err(e.to_string()),

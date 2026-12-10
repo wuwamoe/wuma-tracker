@@ -199,6 +199,18 @@ impl Default for GlobalState {
 
 pub const SERVER_ID: &str = "SERVER";
 
+// Event names the frontend listens to.
+pub const EVENT_LOCATION_CHANGE: &str = "handle-location-change";
+pub const EVENT_TRACKER_ERROR: &str = "handle-tracker-error";
+pub const EVENT_ERROR_TOAST: &str = "report-error-toast";
+pub const EVENT_GLOBAL_STATE_CHANGE: &str = "handle-global-state-change";
+
+// GlobalState.proc_state / server_state values (numbers on the wire).
+pub const PROC_DETACHED: i32 = 0;
+pub const PROC_ATTACHED: i32 = 1;
+pub const SERVER_DOWN: i32 = 0;
+pub const SERVER_LISTENING: i32 = 1;
+
 #[cfg(test)]
 mod tests {
     use super::*;

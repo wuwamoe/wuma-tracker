@@ -9,6 +9,18 @@ use crate::{
     types::{GlobalState, LocalStorageConfig},
 };
 
+/// Local signaling server address when config.json does not set one.
+pub const DEFAULT_HOST: &str = "127.0.0.1";
+pub const DEFAULT_PORT: u16 = 46821;
+
+/// The local signaling server's (ip, port) from config, with defaults.
+pub fn listen_addr(config: &LocalStorageConfig) -> (String, u16) {
+    (
+        config.ip.clone().unwrap_or(String::from(DEFAULT_HOST)),
+        config.port.unwrap_or(DEFAULT_PORT),
+    )
+}
+
 pub async fn get_config(app_handle: AppHandle) -> Result<LocalStorageConfig> {
     let app_config_dir = get_config_file(app_handle).await?;
     let file = read_to_string(&app_config_dir)

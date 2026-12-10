@@ -32,7 +32,7 @@ use crate::types::NativeError;
 // rustfmt would follow #[path] and reformat the frozen driver file.
 #[rustfmt::skip]
 #[path = "../../driver/shared/ioctls.rs"]
-mod ioctls;
+pub(crate) mod ioctls;
 use ioctls::{DEVICE_NAME, GetLocationResponse, IOCTL_GET_LOCATION, WORLD_NAME_LEN};
 
 const STAGE_DRIVER_UNAVAILABLE: u8 = 0xFF;

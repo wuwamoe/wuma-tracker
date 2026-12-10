@@ -9,6 +9,14 @@ use webrtc::ice_transport::ice_candidate::RTCIceCandidate;
 use webrtc::ice_transport::ice_server::RTCIceServer;
 use webrtc::peer_connection::configuration::RTCConfiguration;
 
+/// Public STUN servers offered to external peers.
+const STUN_SERVERS: [&str; 2] = [
+    "stun:stun1.l.google.com:19302",
+    "stun:stun.cloudflare.com:3478",
+];
+/// Label of the data channel wuwa-maps listens on.
+const DATA_CHANNEL_LABEL: &str = "data";
+
 pub(crate) struct PeerManager {
     peers: HashMap<String, ManagedPeer>,
     pm_sh_tx: mpsc::Sender<SignalPacket>,
@@ -76,17 +84,13 @@ impl PeerManager {
     pub async fn handle_new_external_client(&mut self, client_id: String) -> Result<()> {
         let api = APIBuilder::new().build();
         let config = RTCConfiguration {
-            ice_servers: vec![
-                // 공개 STUN 서버들을 추가합니다.
-                RTCIceServer {
-                    urls: vec!["stun:stun1.l.google.com:19302".to_owned()],
+            ice_servers: STUN_SERVERS
+                .iter()
+                .map(|url| RTCIceServer {
+                    urls: vec![url.to_string()],
                     ..Default::default()
-                },
-                RTCIceServer {
-                    urls: vec!["stun:stun.cloudflare.com:3478".to_owned()],
-                    ..Default::default()
-                },
-            ],
+                })
+                .collect(),
             ..Default::default()
         };
         let pc = Arc::new(api.new_peer_connection(config).await?);
@@ -121,7 +125,7 @@ impl PeerManager {
             })
         }));
 
-        let dc = pc.create_data_channel("data", None).await?;
+        let dc = pc.create_data_channel(DATA_CHANNEL_LABEL, None).await?;
         let new_peer = Peer {
             connection: pc.clone(),
             data_channel: dc,
