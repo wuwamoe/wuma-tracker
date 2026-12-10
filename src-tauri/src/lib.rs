@@ -1,3 +1,4 @@
+mod app_state;
 mod config;
 #[cfg(test)]
 mod contract_tests;
@@ -13,11 +14,11 @@ mod offset_manager;
 mod offsets;
 mod peer_manager;
 mod process_backend;
+mod protocol;
 mod room_code_generator;
 mod rtc_supervisor;
 mod signaling_handler;
 mod types;
-mod util;
 #[cfg(windows)]
 mod win_proc_driver;
 
@@ -25,26 +26,21 @@ use std::sync::Arc;
 
 use crate::rtc_supervisor::RtcSupervisor;
 use crate::types::SupervisorCommand;
+use app_state::{GlobalState, TauriState};
 use config::LocalStorageConfig;
 use tauri::{
-    AppHandle, Emitter, Manager, WindowEvent,
+    AppHandle, Manager, WindowEvent,
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 use tauri_plugin_notification::NotificationExt;
 use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
-use types::GlobalState;
 
 #[cfg(windows)]
 const GAME_PROCESS_NAME: &str = win_proc_driver::ioctls::TARGET_PROCESS_NAME;
 #[cfg(target_os = "macos")]
 const GAME_PROCESS_NAME: &str = "Client-Mac-Shipping";
-
-struct TauriState {
-    supervisor_tx: mpsc::Sender<SupervisorCommand>,
-    global_state: watch::Sender<GlobalState>,
-}
 
 #[tauri::command]
 fn is_store_build() -> bool {
@@ -203,12 +199,12 @@ async fn channel_get_config(app_handle: AppHandle) -> Result<LocalStorageConfig,
 
 #[tauri::command]
 fn channel_get_global_state(app_handle: AppHandle) -> GlobalState {
-    util::get_global_state(&app_handle)
+    app_state::get_global_state(&app_handle)
 }
 
 #[tauri::command]
 fn channel_set_global_state(app_handle: AppHandle, value: GlobalState) {
-    util::set_global_state(&app_handle, value);
+    app_state::set_global_state(&app_handle, value);
 }
 
 /// Same as `identifier` in tauri.conf.json; names the log directory.
@@ -303,14 +299,7 @@ pub async fn run() {
             driver_service::ensure_running();
 
             // GlobalState 변경을 감지해 프론트엔드로 emit하는 백그라운드 태스크
-            let mut state_rx = app.state::<TauriState>().global_state.subscribe();
-            let emit_handle = app.handle().clone();
-            tokio::spawn(async move {
-                while state_rx.changed().await.is_ok() {
-                    let state = state_rx.borrow_and_update().clone();
-                    let _ = emit_handle.emit(types::EVENT_GLOBAL_STATE_CHANGE, state);
-                }
-            });
+            app_state::spawn_state_emitter(app.handle());
 
             let handle = app.handle().clone();
             tokio::spawn(async move {

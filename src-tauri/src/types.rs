@@ -1,4 +1,8 @@
 use anyhow::Result;
+
+/// Until S21 rewrites the paths in mac_proc.rs and win_proc_driver.rs.
+pub use crate::protocol::PlayerInfo;
+use crate::protocol::RtcSignal;
 use futures::channel::mpsc as futures_mpsc;
 use std::sync::Arc;
 use thiserror::Error;
@@ -7,23 +11,7 @@ use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::Message as TungsteniteMessage;
 use tokio_util::sync::CancellationToken;
 use webrtc::data_channel::RTCDataChannel;
-use webrtc::ice_transport::ice_candidate::RTCIceCandidateInit;
 use webrtc::peer_connection::RTCPeerConnection;
-use webrtc::peer_connection::sdp::session_description::RTCSessionDescription;
-
-#[derive(Clone, serde::Serialize, serde::Deserialize, Debug)]
-pub struct PlayerInfo {
-    pub x: f32,
-    pub y: f32,
-    pub z: f32,
-    pub pitch: f32,
-    pub yaw: f32,
-    pub roll: f32,
-    /// 로드된 월드의 짧은 이름(예: `AkiWorld_WP`). 맵 id로의 매핑은 wuwa-maps가 한다.
-    /// 읽지 못했거나 이를 제공하지 않는 백엔드(macOS)에서는 `None`이고 JSON에서 빠진다.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub world: Option<String>,
-}
 
 #[repr(C)]
 #[derive(Copy, Clone, serde::Serialize)]
@@ -46,27 +34,6 @@ pub struct FTransformDouble {
     pub scale_x: f32,
     pub scale_y: f32,
     pub scale_z: f32,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-#[serde(tag = "type", content = "data")]
-#[serde(rename_all = "kebab-case")]
-pub enum RtcSignal {
-    Answer(RTCSessionDescription),
-    Offer(RTCSessionDescription),
-    IceCandidate(RTCIceCandidateInit),
-    NewPeer,
-    PeerLeft,
-    NewLocalPeer,
-    LocalOffer,
-    Data(PlayerInfo),
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
-pub struct SignalPacket {
-    pub from: String,
-    pub to: String,
-    pub msg: RtcSignal,
 }
 
 #[derive(Error, Debug)]
@@ -144,41 +111,11 @@ pub struct ExternalSession {
     pub cancel: CancellationToken,
 }
 
-#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GlobalState {
-    pub proc_state: i32,
-    pub server_state: i32,
-    pub connection_url: Option<String>,
-    pub external_connection_code: Option<String>,
-    pub active_offset_name: Option<String>,
-}
-
-impl Default for GlobalState {
-    fn default() -> GlobalState {
-        GlobalState {
-            proc_state: 0,
-            server_state: 0,
-            connection_url: None,
-            external_connection_code: None,
-            active_offset_name: None,
-        }
-    }
-}
-
-pub const SERVER_ID: &str = "SERVER";
-
 // Event names the frontend listens to.
 pub const EVENT_LOCATION_CHANGE: &str = "handle-location-change";
 pub const EVENT_TRACKER_ERROR: &str = "handle-tracker-error";
 pub const EVENT_ERROR_TOAST: &str = "report-error-toast";
 pub const EVENT_GLOBAL_STATE_CHANGE: &str = "handle-global-state-change";
-
-// GlobalState.proc_state / server_state values (numbers on the wire).
-pub const PROC_DETACHED: i32 = 0;
-pub const PROC_ATTACHED: i32 = 1;
-pub const SERVER_DOWN: i32 = 0;
-pub const SERVER_LISTENING: i32 = 1;
 
 #[cfg(test)]
 mod tests {

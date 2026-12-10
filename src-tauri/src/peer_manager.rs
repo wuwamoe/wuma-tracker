@@ -1,4 +1,5 @@
-use crate::types::{ManagedPeer, Peer, PlayerInfo, RtcSignal, SERVER_ID, SignalPacket};
+use crate::protocol::{PlayerInfo, RtcSignal, SERVER_ID, SignalPacket};
+use crate::types::{ManagedPeer, Peer};
 use anyhow::{Context, Result, bail};
 use std::collections::HashMap;
 use std::sync::Arc;

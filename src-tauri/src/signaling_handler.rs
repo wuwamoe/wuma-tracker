@@ -1,5 +1,6 @@
-use crate::types::{ExternalSession, RtcSignal, SERVER_ID, SignalPacket, WsRouteInfo};
-use crate::util;
+use crate::app_state;
+use crate::protocol::{RtcSignal, SERVER_ID, SignalPacket};
+use crate::types::{ExternalSession, WsRouteInfo};
 use anyhow::Result;
 use axum::Router;
 use axum::extract::ws::{Message, WebSocket};
@@ -81,14 +82,14 @@ impl SignalingHandler {
         }
         match self.start_local_server_impl(ip, port).await {
             Ok(addr) => {
-                util::mutate_global_state(&app_handle, |s| {
-                    s.server_state = crate::types::SERVER_LISTENING;
+                app_state::mutate_global_state(&app_handle, |s| {
+                    s.server_state = app_state::SERVER_LISTENING;
                     s.connection_url = Some(addr.clone());
                 });
             }
             Err(err) => {
-                util::mutate_global_state(&app_handle, |s| {
-                    s.server_state = crate::types::SERVER_DOWN;
+                app_state::mutate_global_state(&app_handle, |s| {
+                    s.server_state = app_state::SERVER_DOWN;
                     s.connection_url = None;
                 });
                 return Err(err);
@@ -241,7 +242,7 @@ impl SignalingHandler {
                 _ = write_task => {}
             }
             log::info!("[External] 세션 종료");
-            util::mutate_global_state(&app_handle, |s| s.external_connection_code = None);
+            app_state::mutate_global_state(&app_handle, |s| s.external_connection_code = None);
 
             // 의도적 종료(cancel)가 아닌 경우에만 자동 재연결 시도
             if !cancel_for_task.is_cancelled() && attempt < MAX_RECONNECT_ATTEMPTS {
@@ -394,7 +395,7 @@ impl SignalingHandler {
 mod tests {
     use super::*;
     use crate::peer_manager::PeerManager;
-    use crate::types::PlayerInfo;
+    use crate::protocol::PlayerInfo;
     use tokio_tungstenite::tungstenite::protocol::CloseFrame;
     use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 

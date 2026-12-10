@@ -1,6 +1,7 @@
 use crate::offsets::WuwaOffset;
+use crate::protocol::PlayerInfo;
 use crate::types::NativeError::{PointerChainError, ValueReadError};
-use crate::types::{FIntVector, FTransformDouble, NativeError, PlayerInfo};
+use crate::types::{FIntVector, FTransformDouble, NativeError};
 use std::f32::consts::PI;
 
 /// 프로세스 백엔드가 노출해야 하는 유일한 액션.

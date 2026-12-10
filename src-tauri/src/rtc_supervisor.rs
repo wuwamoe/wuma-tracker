@@ -1,10 +1,11 @@
+use crate::app_state;
 use crate::native_collector::{NativeCollector, collection_loop};
 use crate::offsets::TrackerConfig;
 use crate::peer_manager::PeerManager;
+use crate::protocol::{RtcSignal, SignalPacket};
 use crate::room_code_generator::generate_room_code_base36;
 use crate::signaling_handler::SignalingHandler;
-use crate::types::{CollectorMessage, RtcSignal, SignalPacket, SupervisorCommand};
-use crate::util;
+use crate::types::{CollectorMessage, SupervisorCommand};
 use anyhow::Result;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
@@ -125,7 +126,7 @@ impl RtcSupervisor {
                         CollectorMessage::Terminated => {
                             log::error!("Process terminated. Detaching...");
                             self.detach_process().await;
-                            util::mutate_global_state(&app_handle, |s| s.proc_state = crate::types::PROC_DETACHED);
+                            app_state::mutate_global_state(&app_handle, |s| s.proc_state = app_state::PROC_DETACHED);
                             // "게임 종료 시 트래커도 종료": 트레이 메뉴 "종료"와 같은 경로로
                             // 나가므로 run_return 이후의 드라이버 정지/정리도 그대로 탄다.
                             let exit_with_game = crate::config::load(app_handle.clone())
@@ -145,7 +146,7 @@ impl RtcSupervisor {
                         }
                         CollectorMessage::OffsetFound(name) => {
                             log::info!("Successfully found and locked onto offset: {}", name);
-                            util::mutate_global_state(&app_handle, |s| s.active_offset_name = Some(name.clone()));
+                            app_state::mutate_global_state(&app_handle, |s| s.active_offset_name = Some(name.clone()));
                         }
                     }
                 }
@@ -160,7 +161,7 @@ impl RtcSupervisor {
                         self.reconnect_tx.clone(),
                     ).await {
                         Ok(_) => {
-                            util::mutate_global_state(&app_handle, |s| s.external_connection_code = Some(code));
+                            app_state::mutate_global_state(&app_handle, |s| s.external_connection_code = Some(code));
                             log::info!("[External] 자동 재연결 성공");
                         }
                         Err(e) => {
@@ -205,12 +206,12 @@ impl RtcSupervisor {
                             ).await {
                                 Ok(_) => {
                                     let code_clone = code.clone();
-                                    util::mutate_global_state(&app_handle, |s| s.external_connection_code = Some(code_clone));
+                                    app_state::mutate_global_state(&app_handle, |s| s.external_connection_code = Some(code_clone));
                                     let _ = responder.send(Ok(code));
                                 }
                                 Err(e) => {
                                     log::error!("Restart external signaling server failed: {}", e);
-                                    util::mutate_global_state(&app_handle, |s| s.external_connection_code = None);
+                                    app_state::mutate_global_state(&app_handle, |s| s.external_connection_code = None);
                                     let _ = responder.send(Err(e));
                                 }
                             }
@@ -293,8 +294,8 @@ impl RtcSupervisor {
                 *self.collector_state.instance.lock().await = Some(collector);
                 log::info!("Process attached successfully.");
                 self.try_start_collector().await;
-                util::mutate_global_state(&app_handle, |s| {
-                    s.proc_state = crate::types::PROC_ATTACHED
+                app_state::mutate_global_state(&app_handle, |s| {
+                    s.proc_state = app_state::PROC_ATTACHED
                 });
                 Ok(())
             }
