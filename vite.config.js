@@ -17,11 +17,12 @@ const mockIpcPlugin = {
   name: "wuma-mock-ipc",
   apply: "serve",
   enforce: "pre",
+  /** @param {string} code @param {string} id */
   transform(code, id) {
     if (!id.replaceAll("\\", "/").endsWith("/src/routes/+layout.svelte")) return;
     return code.replace(
       /<script[^>]*>/,
-      (tag) => `${tag}\n  import '/scripts/dev/mock-ipc.js';`,
+      (/** @type {string} */ tag) => `${tag}\n  import '/scripts/dev/mock-ipc.js';`,
     );
   },
 };
