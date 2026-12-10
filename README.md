@@ -95,5 +95,5 @@ Tauri, SvelteKit, TypeScript를 기반으로 제작되었습니다.
 │   ├── Cargo.toml            # Rust 의존성 관리
 │   └── tauri.conf.json       # Tauri 설정 파일
 ├── package.json              # Node.js 의존성 및 스크립트
-└── svelte.config.js          # SvelteKit 설정 파일
+└── vite.config.js            # Vite + SvelteKit 설정 파일
 ```
