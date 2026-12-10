@@ -94,8 +94,13 @@ jobs:
             pull_request) base="${{ github.event.pull_request.base.sha }}" ;;
             *) base="${{ github.event.before }}" ;;
           esac
+          # A new branch (ci-probe/*) has no usable "before": compare it with
+          # where it left main instead.
+          if [ "$run" = false ] && { [ -z "${base:-}" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; }; then
+            base=$(git merge-base origin/main "${{ github.sha }}" 2>/dev/null || true)
+          fi
           if [ "$run" = false ]; then
-            if [ -z "${base:-}" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            if [ -z "${base:-}" ]; then
               run=true
             elif git diff --name-only "$base" "${{ github.sha }}" | grep -qE '^(installer/|build-installer\.ps1$|driver/scripts/|driver/signed/|src-tauri/tauri\.conf\.json$|src-tauri/Cargo\.toml$|\.github/workflows/check\.yml$)'; then
               run=true
