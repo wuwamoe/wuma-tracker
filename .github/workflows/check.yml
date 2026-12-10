@@ -29,6 +29,13 @@ jobs:
       - run: bun run check
       - run: bun run build
 
+  # Pinned names, literals and frozen driver files (scripts/contracts.json).
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/check-contracts.mjs
+
   rust-windows:
     runs-on: windows-latest
     steps:

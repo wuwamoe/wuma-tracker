@@ -1,0 +1,179 @@
+{
+  "$comment": "Contract pins for scripts/check-contracts.mjs (spec 0015, S6). Editing this file is a contract change and needs the owner.",
+  "handlers": [
+    "find_and_attach",
+    "write_config",
+    "restart_server",
+    "restart_external_signaling_client",
+    "channel_get_config",
+    "channel_get_global_state",
+    "channel_set_global_state",
+    "is_store_build",
+    "scan_game_candidates",
+    "launch_and_attach",
+    "run_driver_doctor"
+  ],
+  "mustAppear": [
+    {
+      "files": [
+        "src/**"
+      ],
+      "strings": [
+        "find_and_attach",
+        "write_config",
+        "restart_server",
+        "restart_external_signaling_client",
+        "channel_get_config",
+        "channel_get_global_state",
+        "is_store_build",
+        "scan_game_candidates",
+        "launch_and_attach",
+        "run_driver_doctor"
+      ]
+    },
+    {
+      "files": [
+        "src-tauri/src/**"
+      ],
+      "strings": [
+        "find_and_attach",
+        "write_config",
+        "restart_server",
+        "restart_external_signaling_client",
+        "channel_get_config",
+        "channel_get_global_state",
+        "channel_set_global_state",
+        "is_store_build",
+        "scan_game_candidates",
+        "launch_and_attach",
+        "run_driver_doctor"
+      ]
+    },
+    {
+      "files": [
+        "src/**"
+      ],
+      "strings": [
+        "handle-location-change",
+        "handle-tracker-error",
+        "report-error-toast",
+        "handle-global-state-change"
+      ]
+    },
+    {
+      "files": [
+        "src-tauri/src/**"
+      ],
+      "strings": [
+        "handle-location-change",
+        "handle-tracker-error",
+        "report-error-toast",
+        "handle-global-state-change"
+      ]
+    },
+    {
+      "files": [
+        "src-tauri/src/**"
+      ],
+      "strings": [
+        "WumaDisplayService",
+        "WumaDisplayService.sys"
+      ]
+    },
+    {
+      "files": [
+        "driver/scripts/register-driver.ps1"
+      ],
+      "strings": [
+        "WumaDisplayService"
+      ]
+    },
+    {
+      "files": [
+        "driver/scripts/unregister-driver.ps1"
+      ],
+      "strings": [
+        "WumaDisplayService"
+      ]
+    },
+    {
+      "files": [
+        "installer/WumaTracker.Setup/Installer.cs"
+      ],
+      "strings": [
+        "WumaDisplayService",
+        "WumaDisplayService.sys",
+        "wuma-tracker.exe",
+        "register-driver.ps1",
+        "unregister-driver.ps1"
+      ]
+    },
+    {
+      "files": [
+        "build-installer.ps1"
+      ],
+      "strings": [
+        "WumaDisplayService.sys",
+        "wuma-tracker.exe",
+        "register-driver.ps1",
+        "unregister-driver.ps1"
+      ]
+    },
+    {
+      "files": [
+        "src-tauri/src/**"
+      ],
+      "strings": [
+        "46821",
+        "127.0.0.1",
+        "wss://concourse.wuwa.moe/",
+        "?role=server",
+        "stun:stun1.l.google.com:19302",
+        "stun:stun.cloudflare.com:3478",
+        "-krqlv=",
+        "offsets_cache_v2.json",
+        "Client-Win64-Shipping.exe",
+        "Client-Mac-Shipping",
+        "\"show\"",
+        "\"quit\"",
+        "com.wumadevs.wumatracker"
+      ]
+    }
+  ],
+  "tauriConf": {
+    "productName": "WumaTracker",
+    "identifier": "com.wumadevs.wumatracker",
+    "app.windows.0.label": "main",
+    "plugins.updater.endpoints": [
+      "https://github.com/wuwamoe/wuma-tracker/releases/latest/download/latest.json"
+    ],
+    "plugins.updater.pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZEQjU1NTVCNjAxRjlCQUQKUldTdG14OWdXMVcxYldPMkoweFg3bGJzRElCNnVWZUdxSldJWks0cTcwakpjY2tqTkErTytYK20K",
+    "bundle.windows.certificateThumbprint": "B9487CB38D51E2201079B302963AC0E41EE1B933",
+    "bundle.windows.digestAlgorithm": "sha256",
+    "bundle.windows.timestampUrl": "http://time.certum.pl"
+  },
+  "capabilities": [
+    "core:default",
+    "shell:allow-open",
+    "updater:default",
+    "process:allow-exit",
+    "clipboard-manager:allow-write-text",
+    "notification:default",
+    "dialog:allow-open"
+  ],
+  "frozen": {
+    "$comment": "git blob ids from `git ls-tree -r HEAD`. Working-tree bytes are not hashed: core.autocrlf makes them differ between machines.",
+    "paths": [
+      "driver/src",
+      "driver/shared/ioctls.rs",
+      "driver/signed/WumaDisplayService.sys",
+      "driver/Cargo.toml"
+    ],
+    "blobs": {
+      "driver/Cargo.toml": "b57a2b1c3e0287b5914af9c37eebae7b94b558ec",
+      "driver/shared/ioctls.rs": "451ab166ef01f1ed46a6ceb27241122edb19b541",
+      "driver/signed/WumaDisplayService.sys": "3f126ed17ab63cd97af2aa16ba467835e18cb34c",
+      "driver/src/main.rs": "f3ef02cc941a923e567f56a8418ed443d02d3523"
+    }
+  }
+}
