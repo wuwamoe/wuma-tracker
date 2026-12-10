@@ -1,254 +1,36 @@
 mod app_state;
 mod collector;
+mod commands;
 mod config;
 #[cfg(test)]
 mod contract_tests;
 mod events;
 mod game_launcher;
+mod logging;
 mod peer_manager;
 mod platform;
 mod protocol;
 mod room_code_generator;
 mod rtc_supervisor;
 mod signaling_handler;
+mod tray;
 
 use std::sync::Arc;
 
 use crate::rtc_supervisor::RtcSupervisor;
-use crate::rtc_supervisor::SupervisorCommand;
 use app_state::{GlobalState, TauriState};
-use config::LocalStorageConfig;
-use tauri::{
-    AppHandle, Manager, WindowEvent,
-    menu::{Menu, MenuItem},
-    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-};
-use tauri_plugin_notification::NotificationExt;
-use tokio::sync::{Mutex, mpsc, oneshot, watch};
+use tauri::Manager;
+use tokio::sync::{Mutex, mpsc, watch};
 use tokio_util::sync::CancellationToken;
+use tray::MAIN_WINDOW_LABEL;
 
-#[cfg(windows)]
-const GAME_PROCESS_NAME: &str = platform::windows::driver_client::ioctls::TARGET_PROCESS_NAME;
-#[cfg(target_os = "macos")]
-const GAME_PROCESS_NAME: &str = "Client-Mac-Shipping";
-
-#[tauri::command]
-fn is_store_build() -> bool {
-    false
-}
-
-#[tauri::command]
-async fn find_and_attach(app_handle: AppHandle) -> Result<(), String> {
-    let state = app_handle.state::<TauriState>();
-    let (resp_tx, resp_rx) = oneshot::channel();
-    state
-        .supervisor_tx
-        .send(SupervisorCommand::AttachProcess(
-            GAME_PROCESS_NAME.to_string(),
-            resp_tx,
-        ))
-        .await
-        .map_err(|e| format!("앱 내부 오류: {}", e))?;
-
-    match resp_rx.await {
-        Ok(Ok(_)) => Ok(()),
-        Ok(Err(e)) => Err(e),
-        Err(e) => Err(format!("앱 내부 오류: {}", e)),
-    }
-}
-
-#[tauri::command]
-async fn write_config(
-    app_handle: AppHandle,
-    ip: Option<String>,
-    port: Option<u16>,
-    use_secure_connection: Option<bool>,
-    auto_attach_enabled: Option<bool>,
-    start_in_tray: Option<bool>,
-    game_path: Option<String>,
-    launch_args: Option<String>,
-    graphics_preset: Option<String>,
-    exit_with_game: Option<bool>,
-) -> Result<(), String> {
-    let Ok(_) = config::save(
-        app_handle,
-        LocalStorageConfig {
-            ip,
-            port,
-            use_secure_connection,
-            auto_attach_enabled,
-            start_in_tray,
-            game_path,
-            launch_args,
-            graphics_preset,
-            exit_with_game,
-        },
-    )
-    .await
-    else {
-        return Err(String::from("Error while saving config"));
-    };
-    Ok(())
-}
-
-/// 드라이버 진단 (specs/0014). Windows 전용.
-#[cfg(windows)]
-#[tauri::command]
-async fn run_driver_doctor(
-    app_handle: AppHandle,
-) -> Result<platform::windows::doctor::DoctorReport, String> {
-    let version = app_handle.package_info().version.to_string();
-    tokio::task::spawn_blocking(move || platform::windows::doctor::run(&version))
-        .await
-        .map_err(|e| format!("앱 내부 오류: {}", e))
-}
-
-#[cfg(not(windows))]
-#[tauri::command]
-async fn run_driver_doctor() -> Result<(), String> {
-    Err("드라이버 진단은 Windows에서만 지원합니다.".to_string())
-}
-
-#[tauri::command]
-async fn scan_game_candidates() -> Vec<String> {
-    tokio::task::spawn_blocking(game_launcher::scan_game_candidates)
-        .await
-        .unwrap_or_default()
-}
-
-#[tauri::command]
-async fn launch_and_attach(app_handle: AppHandle, path: String) -> Result<(), String> {
-    // 저장된 설정에서 그래픽 프리셋과 커스텀 실행 인자를 읽어 실행에 사용한다.
-    // 프리셋은 `-krqlv=<preset>`으로 앞에 붙이고, 둘 다 없으면 인자 없이 실행.
-    let mut launch_args = None;
-    // QUIRK(WUMA-68): with no config.json, launch args and the gamePath write are skipped.
-    if let Ok(config) = config::load(app_handle.clone()).await {
-        launch_args = game_launcher::build_launch_args(
-            config.graphics_preset.as_deref(),
-            config.launch_args.as_deref(),
-        );
-        let _ = config::save(
-            app_handle.clone(),
-            LocalStorageConfig {
-                game_path: Some(path.clone()),
-                ..config
-            },
-        )
-        .await;
-    }
-
-    let state = app_handle.state::<TauriState>();
-    let (resp_tx, resp_rx) = oneshot::channel();
-    state
-        .supervisor_tx
-        .send(SupervisorCommand::LaunchAndAttach(
-            path,
-            launch_args,
-            resp_tx,
-        ))
-        .await
-        .map_err(|e| format!("앱 내부 오류: {}", e))?;
-
-    match resp_rx.await {
-        Ok(Ok(_)) => Ok(()),
-        Ok(Err(e)) => Err(e),
-        Err(e) => Err(format!("앱 내부 오류: {}", e)),
-    }
-}
-
-#[tauri::command]
-async fn restart_server(app_handle: AppHandle) -> Result<(), String> {
-    app_handle
-        .state::<TauriState>()
-        .supervisor_tx
-        .send(SupervisorCommand::RestartSignalingServer)
-        .await
-        .map_err(|e| format!("재시작 실패: {}", e))
-}
-
-#[tauri::command]
-async fn restart_external_signaling_client(app_handle: AppHandle) -> Result<String, String> {
-    let (resp_tx, resp_rx) = oneshot::channel();
-    app_handle
-        .state::<TauriState>()
-        .supervisor_tx
-        .send(SupervisorCommand::RestartExternalConnection(resp_tx))
-        .await
-        .map_err(|e| format!("앱 내부 오류: {}", e))?;
-
-    match resp_rx.await {
-        Ok(Ok(value)) => Ok(value),
-        Ok(Err(e)) => Err(e),
-        Err(e) => Err(format!("앱 내부 오류: {}", e)),
-    }
-}
-
-#[tauri::command]
-async fn channel_get_config(app_handle: AppHandle) -> Result<LocalStorageConfig, String> {
-    // QUIRK(WUMA-68): a missing config.json is an error the frontend shows as a toast.
-    config::load(app_handle).await.map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn channel_get_global_state(app_handle: AppHandle) -> GlobalState {
-    app_state::get_global_state(&app_handle)
-}
-
-#[tauri::command]
-fn channel_set_global_state(app_handle: AppHandle, value: GlobalState) {
-    app_state::set_global_state(&app_handle, value);
-}
-
-/// Same as `identifier` in tauri.conf.json; names the log directory.
-const APP_IDENTIFIER: &str = "com.wumadevs.wumatracker";
-const MAIN_WINDOW_LABEL: &str = "main";
-const TRAY_ID_SHOW: &str = "show";
-const TRAY_ID_QUIT: &str = "quit";
-
-fn init_logger() {
-    use flexi_logger::{Cleanup, Criterion, FileSpec, Logger, Naming};
-
-    #[cfg(windows)]
-    let log_dir = std::env::var_os("APPDATA").map(|d| {
-        std::path::PathBuf::from(d)
-            .join(APP_IDENTIFIER)
-            .join("logs")
-    });
-
-    #[cfg(target_os = "macos")]
-    let log_dir = std::env::var_os("HOME").map(|d| {
-        std::path::PathBuf::from(d)
-            .join("Library")
-            .join("Logs")
-            .join(APP_IDENTIFIER)
-    });
-
-    let file_spec = if let Some(dir) = log_dir {
-        FileSpec::default()
-            .directory(dir)
-            .basename("WumaTracker")
-            .suffix("log")
-    } else {
-        FileSpec::default().basename("WumaTracker").suffix("log")
-    };
-
-    Logger::try_with_str("info")
-        .expect("log level spec error")
-        .log_to_file(file_spec)
-        .rotate(
-            Criterion::Size(5 * 1024 * 1024),
-            Naming::Numbers,
-            Cleanup::KeepLogFiles(1),
-        )
-        .duplicate_to_stdout(flexi_logger::Duplicate::Warn)
-        .start()
-        .expect("logger init failed");
-}
-
+/// Setup tasks below run on this tokio runtime; Tauri runs async commands on
+/// its own. The two meet only through channels (supervisor_tx, the state
+/// watch channel).
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 #[tokio::main]
 pub async fn run() {
-    init_logger();
+    logging::init_logger();
 
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
@@ -262,6 +44,7 @@ pub async fn run() {
     builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(desktop)]
     {
+        // QUIRK(WUMA-74): only focuses; a tray-hidden window stays hidden.
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             let _ = app
                 .get_webview_window(MAIN_WINDOW_LABEL)
@@ -298,52 +81,9 @@ pub async fn run() {
                 collector::offset_loader::start_offset_loading(handle, offsets_for_setup).await;
             });
 
-            let quit_menu = MenuItem::with_id(app, TRAY_ID_QUIT, "종료", true, None::<&str>)?;
-            let show_menu = MenuItem::with_id(app, TRAY_ID_SHOW, "창 표시", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show_menu, &quit_menu])?;
+            tray::build_tray(app)?;
 
-            let _tray = TrayIconBuilder::new()
-                .icon(app.default_window_icon().unwrap().clone())
-                .on_menu_event(|app, event| {
-                    let window = app.get_webview_window(MAIN_WINDOW_LABEL).unwrap();
-                    match event.id.as_ref() {
-                        TRAY_ID_QUIT => {
-                            app.exit(0);
-                        }
-                        TRAY_ID_SHOW => {
-                            window.show().unwrap();
-                            window.set_focus().unwrap();
-                        }
-                        _ => {}
-                    }
-                })
-                .menu(&menu)
-                .show_menu_on_left_click(false)
-                .on_tray_icon_event(|tray, event| match event {
-                    TrayIconEvent::Click {
-                        button: MouseButton::Left,
-                        button_state: MouseButtonState::Up,
-                        ..
-                    } => {
-                        let app = tray.app_handle();
-                        if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-                            let _ = window.show();
-                            let _ = window.set_focus();
-                        }
-                    }
-                    _ => {}
-                })
-                .build(app)?;
-
-            if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-                let window_handle = window.clone();
-                window.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        window_handle.hide().unwrap();
-                        api.prevent_close();
-                    }
-                });
-            }
+            tray::install_close_to_tray(app);
 
             let handle = app.handle().clone();
             tokio::spawn(async move {
@@ -351,20 +91,7 @@ pub async fn run() {
                 let (listen_ip, listen_port) = config::listen_addr(&config);
 
                 let start_in_tray = config.start_in_tray.unwrap_or(false);
-                if !start_in_tray {
-                    if let Some(window) = handle.get_webview_window(MAIN_WINDOW_LABEL) {
-                        let _ = window.show();
-                        let _ = window.set_focus();
-                    }
-                } else if let Err(e) = handle
-                    .notification()
-                    .builder()
-                    .title("명조 맵스 트래커")
-                    .body("프로그램이 시스템 트레이에서 실행 중입니다.")
-                    .show()
-                {
-                    log::error!("알림 발송 실패: {}", e);
-                }
+                tray::show_or_notify_on_start(&handle, start_in_tray);
 
                 rtc_supervisor
                     .run(
@@ -379,17 +106,17 @@ pub async fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            find_and_attach,
-            write_config,
-            restart_server,
-            restart_external_signaling_client,
-            channel_get_config,
-            channel_get_global_state,
-            channel_set_global_state,
-            is_store_build,
-            scan_game_candidates,
-            launch_and_attach,
-            run_driver_doctor,
+            commands::find_and_attach,
+            commands::write_config,
+            commands::restart_server,
+            commands::restart_external_signaling_client,
+            commands::channel_get_config,
+            commands::channel_get_global_state,
+            commands::channel_set_global_state,
+            commands::is_store_build,
+            commands::scan_game_candidates,
+            commands::launch_and_attach,
+            commands::run_driver_doctor,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
@@ -402,6 +129,8 @@ pub async fn run() {
     #[cfg(windows)]
     platform::windows::driver_service::stop();
 
+    // QUIRK(WUMA-70): the driver is stopped above before the collector is
+    // cancelled here.
     println!("Tauri app window closed. Starting final cleanup...");
     shutdown_token.cancel();
     println!("Cleanup complete. Exiting process.");

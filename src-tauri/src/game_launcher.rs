@@ -1,5 +1,12 @@
 use anyhow::Result;
 
+/// The game's process name, as the driver and the macOS backend look it up.
+#[cfg(windows)]
+pub const GAME_PROCESS_NAME: &str =
+    crate::platform::windows::driver_client::ioctls::TARGET_PROCESS_NAME;
+#[cfg(target_os = "macos")]
+pub const GAME_PROCESS_NAME: &str = "Client-Mac-Shipping";
+
 /// `-krqlv=` 그래픽 프리셋으로 허용되는 값.
 pub const GRAPHICS_PRESETS: [&str; 3] = ["sd", "hd", "uhd"];
 
