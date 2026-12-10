@@ -25,7 +25,7 @@ use winapi::um::{
     winnt::{GENERIC_READ, GENERIC_WRITE},
 };
 
-use crate::offsets::{GWorldScanConfig, WuwaOffset};
+use crate::offsets::WuwaOffset;
 use crate::process_backend::ProcessBackend;
 use crate::types::NativeError;
 
@@ -39,9 +39,7 @@ const STAGE_TARGET_MISSING: u8 = 0xFE;
 pub struct WinProcDriver;
 
 impl WinProcDriver {
-    /// scan_config는 더 이상 사용되지 않는다: World Anchor/포인터 체인은 드라이버에
-    /// 하드코딩되어 있고, 이 앱은 런타임에 그것을 바꿀 방법이 없다.
-    pub fn new(name: &str, _cache_dir: PathBuf, _scan_config: Option<GWorldScanConfig>) -> Result<Self> {
+    pub fn new(name: &str, _cache_dir: PathBuf) -> Result<Self> {
         // attach 버튼을 눌렀는데 게임이 아예 안 떠있으면 즉시 실패로 피드백한다.
         // (이후의 좌표 조회는 드라이버가 매번 알아서 프로세스를 찾으므로 이 확인은
         // 여기서 1회, "붙기 시도" 자체의 성공/실패 판정용으로만 쓰인다.)

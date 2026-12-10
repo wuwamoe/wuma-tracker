@@ -273,11 +273,7 @@ impl RtcSupervisor {
             .app_config_dir()
             .map_err(|e| e.to_string())?;
 
-        let scan_config = self.offsets.lock().await
-            .as_ref()
-            .map(|c| c.gworld_scan.clone());
-
-        match NativeCollector::new(proc_name, cache_dir, scan_config).await {
+        match NativeCollector::new(proc_name, cache_dir).await {
             Ok(collector) => {
                 *self.collector_state.instance.lock().await = Some(collector);
                 log::info!("Process attached successfully.");

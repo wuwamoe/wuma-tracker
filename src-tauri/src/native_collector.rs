@@ -26,10 +26,10 @@ pub struct NativeCollector {
 }
 
 impl NativeCollector {
-    pub async fn new(proc_name: &str, cache_dir: PathBuf, scan_config: Option<crate::offsets::GWorldScanConfig>) -> Result<Self> {
+    pub async fn new(proc_name: &str, cache_dir: PathBuf) -> Result<Self> {
         let proc_name = proc_name.to_string();
         let proc =
-            tokio::task::spawn_blocking(move || PlatformProc::new(&proc_name, cache_dir, scan_config)).await??;
+            tokio::task::spawn_blocking(move || PlatformProc::new(&proc_name, cache_dir)).await??;
         Ok(Self { proc })
     }
 }
@@ -52,6 +52,8 @@ pub async fn collection_loop(
                 break;
             };
 
+            // QUIRK(WUMA-64): Windows waits for offsets too, although the
+            // driver backend ignores them.
             let result = match &offsets_snapshot {
                 Some(offsets) => collector.proc.poll(offsets),
                 None => Err(NativeError::PointerChainError {
