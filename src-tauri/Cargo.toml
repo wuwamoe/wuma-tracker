@@ -22,7 +22,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "devtools"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = "1.45.1"
+tokio = { version = "1.45.1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "net"] }
 tokio-util = "0.7"
 axum = { version = "0.8.8", features = ["ws"] }
 futures = "0.3.31"
@@ -47,7 +47,7 @@ tauri-plugin-single-instance = "2.2.4"
 tauri-plugin-updater = "2.8.1"
 
 [target.'cfg(windows)'.dependencies]
-winapi = { version = "0.3.9", features = ["fileapi", "handleapi", "ioapiset", "memoryapi", "minwindef", "namedpipeapi", "ntdef", "processthreadsapi", "psapi", "securitybaseapi", "shellapi", "tlhelp32", "winnt", "minwinbase", "winuser", "winsvc", "winreg", "winerror"] }
+winapi = { version = "0.3.9", features = ["fileapi", "handleapi", "ioapiset", "tlhelp32", "winsvc", "winreg"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 goblin = "0.10.7"
