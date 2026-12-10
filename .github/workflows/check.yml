@@ -38,6 +38,8 @@ jobs:
 
   rust-windows:
     runs-on: windows-latest
+    env:
+      RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -57,6 +59,8 @@ jobs:
 
   rust-macos:
     runs-on: macos-latest
+    env:
+      RUSTFLAGS: -D warnings
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2

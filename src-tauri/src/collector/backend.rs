@@ -15,6 +15,7 @@ pub enum NativeError {
     ValueReadError { message: String },
 
     #[error("driver_unavailable")]
+    #[cfg_attr(not(windows), allow(dead_code))]
     DriverUnavailable,
 }
 
