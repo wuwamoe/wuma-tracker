@@ -30,6 +30,7 @@ use crate::collector::offsets::WuwaOffset;
 
 // rustfmt would follow #[path] and reformat the frozen driver file.
 #[rustfmt::skip]
+#[allow(dead_code)]
 #[path = "../../../../driver/shared/ioctls.rs"]
 pub(crate) mod ioctls;
 use ioctls::{DEVICE_NAME, GetLocationResponse, IOCTL_GET_LOCATION, WORLD_NAME_LEN};

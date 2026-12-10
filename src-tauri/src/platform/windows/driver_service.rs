@@ -16,7 +16,7 @@
 //!
 //! Both operations are best-effort: a failure here is logged, not propagated
 //! as a hard error, because the coordinate-read path
-//! (`win_proc_driver.rs::call_driver_get_location`) already reports
+//! (`driver_client.rs::call_driver_get_location`) already reports
 //! `DriverUnavailable` on its own if the device still can't be opened
 //! afterward — there is no separate user-facing state this module needs to
 //! own.

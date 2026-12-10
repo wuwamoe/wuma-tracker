@@ -1,6 +1,6 @@
 //! Per-OS process backends and OS services.
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 pub mod macos;
 #[cfg(windows)]
 pub mod windows;
