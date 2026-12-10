@@ -4,8 +4,8 @@ use crate::collector::offsets::TrackerConfig;
 use crate::collector::{NativeCollector, collection_loop};
 use crate::peer_manager::PeerManager;
 use crate::protocol::{RtcSignal, SignalPacket};
-use crate::room_code_generator::generate_room_code_base36;
-use crate::signaling_handler::SignalingHandler;
+use crate::signaling::SignalingHandler;
+use crate::signaling::room_code::generate_room_code_base36;
 use anyhow::Result;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
@@ -216,8 +216,8 @@ impl RtcSupervisor {
                 }
 
                 Some((url, attempt)) = self.reconnect_rx.recv() => {
-                    log::info!("[External] 자동 재연결 시도 {}/{}", attempt, crate::signaling_handler::MAX_RECONNECT_ATTEMPTS);
-                    let code = crate::signaling_handler::room_code_from_url(&url);
+                    log::info!("[External] 자동 재연결 시도 {}/{}", attempt, crate::signaling::MAX_RECONNECT_ATTEMPTS);
+                    let code = crate::signaling::room_code_from_url(&url);
                     match self.signaling_handler.connect_to_external_server(
                         app_handle.clone(),
                         url,
@@ -259,7 +259,7 @@ impl RtcSupervisor {
                         }
                         SupervisorCommand::RestartExternalConnection(responder) => {
                             let code = generate_room_code_base36();
-                            let url = crate::signaling_handler::concourse_url(&code);
+                            let url = crate::signaling::concourse_url(&code);
                             match self.signaling_handler.connect_to_external_server(
                                 app_handle.clone(),
                                 url,

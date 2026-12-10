@@ -10,9 +10,8 @@ mod logging;
 mod peer_manager;
 mod platform;
 mod protocol;
-mod room_code_generator;
 mod rtc_supervisor;
-mod signaling_handler;
+mod signaling;
 mod tray;
 
 use std::sync::Arc;

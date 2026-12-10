@@ -52,6 +52,7 @@ pub fn generate_room_code_base36() -> String {
     let now = SystemTime::now();
     let millis_since_epoch = now
         .duration_since(UNIX_EPOCH)
+        // QUIRK(WUMA-75): panics if the clock is before 1970.
         .expect("Time went backwards, system clock is unreliable.")
         .as_millis() as u64;
 
