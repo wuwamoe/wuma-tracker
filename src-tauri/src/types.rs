@@ -1,6 +1,5 @@
 use anyhow::Result;
 use futures::channel::mpsc as futures_mpsc;
-use std::collections::HashMap;
 use std::sync::Arc;
 use thiserror::Error;
 use tokio::sync::{mpsc, oneshot};

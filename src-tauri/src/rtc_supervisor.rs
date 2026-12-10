@@ -3,12 +3,12 @@ use crate::offsets::TrackerConfig;
 use crate::peer_manager::PeerManager;
 use crate::room_code_generator::generate_room_code_base36;
 use crate::signaling_handler::SignalingHandler;
-use crate::types::{CollectorMessage, GlobalState, RtcSignal, SignalPacket, SupervisorCommand};
+use crate::types::{CollectorMessage, RtcSignal, SignalPacket, SupervisorCommand};
 use crate::util;
 use anyhow::Result;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::{Mutex, mpsc, oneshot};
+use tokio::sync::{Mutex, mpsc};
 use tokio_util::sync::CancellationToken;
 
 struct CollectorState {
@@ -224,7 +224,7 @@ impl RtcSupervisor {
 
     /// 게임을 실행한 뒤 이름 기반으로 붙는다. 프로세스 핸들을 직접 넘겨받는 대신
     /// `attach_process`와 동일한 경로를 재사용하되, 막 실행된 프로세스가 모듈을 로드할
-    /// 시간을 벌기 위해 짧은 간격으로 재시도한다. 백엔드(드라이버/RPM)에 무관하게 동작한다.
+    /// 시간을 벌기 위해 짧은 간격으로 재시도한다. 백엔드에 무관하게 동작한다.
     pub async fn do_launch_and_attach(&mut self, app_handle: AppHandle, path: &str, args: Option<&str>) -> Result<(), String> {
         #[cfg(target_os = "macos")]
         {

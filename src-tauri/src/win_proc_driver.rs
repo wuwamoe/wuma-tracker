@@ -3,14 +3,9 @@
 /// `ProcessBackend`의 유일한 액션인 `poll()`을 드라이버 IOCTL 1회 요청으로 구현한다.
 /// 이 백엔드가 Windows의 유일한 구현이다(native_collector.rs에서
 /// `use crate::win_proc_driver::WinProcDriver as PlatformProc;`).
-/// 유저모드에서 직접 `ReadProcessMemory`로 스캔하던 예전 구현(`win_proc.rs`)은
-/// 삭제됐다 — 드라이버가 이미 이름으로 대상 프로세스를 찾아 하드코딩된 체인을
-/// 읽는 것까지 전부 처리하므로 되돌아갈 이유가 없다.
 ///
 /// 이 앱은 `\\.\WumaDisplayService`를 직접 열고 `IOCTL_GET_LOCATION`을 직접 호출한다
-/// (더 이상 헬퍼 서비스/named pipe를 거치지 않음 — 앱이 이미 관리자 권한으로만
-/// 실행되므로, 별도 프로세스가 핸들을 대신 들고 있어야 할 이유가 없다는 판단.
-/// `driver/docs/DIRECT-ACCESS-PLAN.md` 참고). 요청/응답 온-와이어 레이아웃은
+/// (`driver/docs/DIRECT-ACCESS-PLAN.md` 참고). 요청/응답 온-와이어 레이아웃은
 /// `driver/shared/ioctls.rs`가 원본(source of truth)이다.
 ///
 /// 프로세스 attach 자체도 드라이버가 매 호출마다 내부적으로 처리하므로 (이름으로
@@ -44,7 +39,6 @@ const STAGE_TARGET_MISSING: u8 = 0xFE;
 pub struct WinProcDriver;
 
 impl WinProcDriver {
-    /// WinProc::new와 동일한 시그니처 — native_collector.rs 무수정 교체용.
     /// scan_config는 더 이상 사용되지 않는다: World Anchor/포인터 체인은 드라이버에
     /// 하드코딩되어 있고, 이 앱은 런타임에 그것을 바꿀 방법이 없다.
     pub fn new(name: &str, _cache_dir: PathBuf, _scan_config: Option<GWorldScanConfig>) -> Result<Self> {

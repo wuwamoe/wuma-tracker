@@ -85,7 +85,7 @@ pub async fn collection_loop(
                 break;
             }
 
-            // 그 외 모든 오류(헬퍼/드라이버 불가, 포인터 체인 실패 등)는 연결은 유지된
+            // 그 외 모든 오류(드라이버 불가, 포인터 체인 실패 등)는 연결은 유지된
             // 채로의 일시적 오류로 간주한다 (5초에 1번만 전송).
             Err(e) => {
                 let should_emit = last_error_emit

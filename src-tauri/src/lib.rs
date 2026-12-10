@@ -22,7 +22,6 @@ mod win_proc_driver;
 
 use std::sync::Arc;
 
-use crate::offsets::TrackerConfig;
 use crate::rtc_supervisor::RtcSupervisor;
 use crate::types::SupervisorCommand;
 use tauri::{
@@ -46,7 +45,6 @@ const GAME_PROCESS_NAME: &str = "Client-Mac-Shipping";
 struct TauriState {
     supervisor_tx: mpsc::Sender<SupervisorCommand>,
     global_state: watch::Sender<GlobalState>,
-    offsets: Arc<Mutex<Option<TrackerConfig>>>,
 }
 
 #[tauri::command]
@@ -247,9 +245,6 @@ fn init_logger() {
     let log_dir = std::env::var_os("HOME")
         .map(|d| std::path::PathBuf::from(d).join("Library").join("Logs").join("com.wumadevs.wumatracker"));
 
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let log_dir: Option<std::path::PathBuf> = None;
-
     let file_spec = if let Some(dir) = log_dir {
         FileSpec::default().directory(dir).basename("WumaTracker").suffix("log")
     } else {
@@ -307,7 +302,6 @@ pub async fn run() {
         .manage(TauriState {
             supervisor_tx,
             global_state: global_state_tx,
-            offsets: offsets_shared,
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())

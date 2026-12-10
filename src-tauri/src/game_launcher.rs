@@ -24,7 +24,6 @@ const WIN_RELATIVE: &str = "Program Files\\Wuthering Waves\\Wuthering Waves Game
 /// 사용자가 설정에 적은 커스텀 실행 인자 문자열을 토큰으로 쪼갠다. 공백으로
 /// 나누되 큰따옴표로 묶인 구간은 하나의 인자로 유지한다(경로에 공백이 있는 경우).
 /// 예: `-krqlv=uhd "foo bar"` → ["-krqlv=uhd", "foo bar"].
-#[cfg(any(windows, target_os = "macos"))]
 fn split_launch_args(args: Option<&str>) -> Vec<String> {
     let Some(raw) = args else {
         return Vec::new();
@@ -77,10 +76,6 @@ pub fn scan_game_candidates() -> Vec<String> {
         } else {
             vec![]
         }
-    }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    {
-        vec![]
     }
 }
 
