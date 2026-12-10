@@ -43,8 +43,8 @@ const ERROR_DRIVER_BLOCKED: i32 = 1275;
 
 /// 드라이버 로드를 막은 사례가 있는(또는 같은 방식으로 막을 수 있는) 커널 구성요소.
 /// (표시 이름, 서비스 키 이름 접두사)
+/// Riot Vanguard는 넣지 않는다: 같이 써도 문제없는 것이 확인됐다 (WUMA-61).
 const KNOWN_BLOCKERS: &[(&str, &str)] = &[
-    ("Riot Vanguard", "vgk"),
     ("FACEIT Anti-Cheat", "FACEIT"),
     ("360 Total Security", "360"),
     ("360 Total Security", "BAPIDRV"),
