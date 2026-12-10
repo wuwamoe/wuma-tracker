@@ -352,3 +352,98 @@ impl SignalingHandler {
         log::info!("[{}] Client disconnected and cleaned up.", client_id);
     }
 }
+
+/// Local WebSocket path end to end (spec 0015, S5): SignalingHandler and
+/// PeerManager wired as RtcSupervisor::new does, a real socket on port 0.
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::peer_manager::PeerManager;
+    use crate::types::PlayerInfo;
+    use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+    use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+
+    const WAIT: Duration = Duration::from_secs(2);
+
+    async fn setup() -> (SignalingHandler, PeerManager, mpsc::Receiver<SignalPacket>, String) {
+        let (sh_pm_tx, sh_pm_rx) = mpsc::channel(128);
+        let (pm_sh_tx, pm_sh_rx) = mpsc::channel(128);
+        let mut handler = SignalingHandler::new(sh_pm_tx, pm_sh_rx);
+        let peers = PeerManager::new(pm_sh_tx);
+        let addr = handler
+            .start_local_server_impl("127.0.0.1".to_string(), 0)
+            .await
+            .unwrap();
+        handler.start_command_processor().await;
+        (handler, peers, sh_pm_rx, addr)
+    }
+
+    async fn next_inbound(rx: &mut mpsc::Receiver<SignalPacket>) -> SignalPacket {
+        timeout(WAIT, rx.recv()).await.expect("inbound timeout").expect("channel closed")
+    }
+
+    async fn next_text<S>(ws: &mut S) -> String
+    where
+        S: StreamExt<Item = Result<TungsteniteMessage, tokio_tungstenite::tungstenite::Error>> + Unpin,
+    {
+        loop {
+            match timeout(WAIT, ws.next()).await.expect("frame timeout").unwrap().unwrap() {
+                TungsteniteMessage::Text(t) => return t.to_string(),
+                _ => continue,
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn local_client_lifecycle() {
+        let (_handler, mut peers, mut inbound, addr) = setup().await;
+        let (mut ws, _) = connect_async(format!("ws://{}/", addr)).await.unwrap();
+
+        // Connecting announces a new local peer with a fresh id.
+        let hello = next_inbound(&mut inbound).await;
+        assert!(matches!(hello.msg, RtcSignal::NewLocalPeer));
+        assert_eq!(hello.to, SERVER_ID);
+        assert!(Uuid::parse_str(&hello.from).is_ok());
+        let client_id = hello.from;
+
+        // The supervisor answers with a local offer: a bare RtcSignal frame.
+        peers.handle_new_local_client(client_id.clone()).await.unwrap();
+        assert_eq!(next_text(&mut ws).await, r#"{"type":"local-offer"}"#);
+
+        // Position samples arrive as data frames.
+        let info = PlayerInfo { x: 1.0, y: 2.0, z: 3.0, pitch: 0.0, yaw: 0.0, roll: 0.0, world: None };
+        peers.broadcast_data(&info).await.unwrap();
+        assert_eq!(
+            next_text(&mut ws).await,
+            r#"{"type":"data","data":{"x":1.0,"y":2.0,"z":3.0,"pitch":0.0,"yaw":0.0,"roll":0.0}}"#
+        );
+
+        // A Close frame produces PeerLeft for the same client.
+        ws.close(Some(CloseFrame { code: CloseCode::Normal, reason: "".into() }))
+            .await
+            .unwrap();
+        let bye = next_inbound(&mut inbound).await;
+        assert!(matches!(bye.msg, RtcSignal::PeerLeft));
+        assert_eq!(bye.from, client_id);
+    }
+
+    #[tokio::test]
+    async fn other_paths_are_not_upgraded() {
+        let (_handler, _peers, _inbound, addr) = setup().await;
+        assert!(connect_async(format!("ws://{}/other", addr)).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn packet_to_unknown_client_is_dropped() {
+        let (_handler, mut peers, mut inbound, addr) = setup().await;
+        // A local peer the router has never seen: its LocalOffer has no route.
+        peers.handle_new_local_client("nobody".to_string()).await.unwrap();
+
+        // The router keeps working for a real client afterwards.
+        let (mut ws, _) = connect_async(format!("ws://{}/", addr)).await.unwrap();
+        let hello = next_inbound(&mut inbound).await;
+        peers.handle_new_local_client(hello.from).await.unwrap();
+        assert_eq!(next_text(&mut ws).await, r#"{"type":"local-offer"}"#);
+    }
+}
+
