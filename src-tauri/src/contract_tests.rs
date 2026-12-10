@@ -9,8 +9,8 @@
 use serde_json::{Value, json};
 
 use crate::app_state::GlobalState;
+use crate::collector::offsets::TrackerConfig;
 use crate::config::LocalStorageConfig;
-use crate::offsets::TrackerConfig;
 use crate::protocol::{PlayerInfo, RtcSignal, SERVER_ID, SignalPacket};
 
 fn player(world: Option<&str>) -> PlayerInfo {
@@ -243,7 +243,7 @@ fn tracker_offsets_file_round_trips() {
 #[cfg(windows)]
 #[test]
 fn doctor_report_keys() {
-    use crate::doctor::{DoctorReport, DoctorStep};
+    use crate::platform::windows::doctor::{DoctorReport, DoctorStep};
     let r = DoctorReport {
         ok: false,
         verdict: "v".into(),

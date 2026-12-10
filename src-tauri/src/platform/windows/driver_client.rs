@@ -1,8 +1,7 @@
 /// 커널 드라이버 기반 프로세스 백엔드
 ///
 /// `ProcessBackend`의 유일한 액션인 `poll()`을 드라이버 IOCTL 1회 요청으로 구현한다.
-/// 이 백엔드가 Windows의 유일한 구현이다(native_collector.rs에서
-/// `use crate::win_proc_driver::WinProcDriver as PlatformProc;`).
+/// 이 백엔드가 Windows의 유일한 구현이다(`platform/mod.rs`의 `PlatformProc`).
 ///
 /// 이 앱은 `\\.\WumaDisplayService`를 직접 열고 `IOCTL_GET_LOCATION`을 직접 호출한다
 /// (`driver/docs/DIRECT-ACCESS-PLAN.md` 참고). 요청/응답 온-와이어 레이아웃은
@@ -25,13 +24,13 @@ use winapi::um::{
     winnt::{GENERIC_READ, GENERIC_WRITE},
 };
 
-use crate::offsets::WuwaOffset;
-use crate::process_backend::NativeError;
-use crate::process_backend::ProcessBackend;
+use crate::collector::backend::NativeError;
+use crate::collector::backend::ProcessBackend;
+use crate::collector::offsets::WuwaOffset;
 
 // rustfmt would follow #[path] and reformat the frozen driver file.
 #[rustfmt::skip]
-#[path = "../../driver/shared/ioctls.rs"]
+#[path = "../../../../driver/shared/ioctls.rs"]
 pub(crate) mod ioctls;
 use ioctls::{DEVICE_NAME, GetLocationResponse, IOCTL_GET_LOCATION, WORLD_NAME_LEN};
 

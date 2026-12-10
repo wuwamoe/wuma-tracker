@@ -240,10 +240,10 @@ fn diagnose(
 
     // 4. 디바이스 열기. 트래커 자신의 폴링이 잠깐 핸들을 쥐고 있을 수 있어
     // 한 번 더 시도한다.
-    let mut probe = crate::win_proc_driver::probe_device();
+    let mut probe = crate::platform::windows::driver_client::probe_device();
     if probe == Err(ERROR_ACCESS_DENIED) {
         std::thread::sleep(std::time::Duration::from_millis(300));
-        probe = crate::win_proc_driver::probe_device();
+        probe = crate::platform::windows::driver_client::probe_device();
     }
     match probe {
         Ok(()) => {

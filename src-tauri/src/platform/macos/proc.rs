@@ -1,7 +1,7 @@
-use crate::offsets::WuwaOffset;
-use crate::process_backend::NativeError;
-use crate::process_backend::NativeError::PointerChainError;
-use crate::process_backend::{ProcessBackend, select_and_walk};
+use crate::collector::backend::NativeError;
+use crate::collector::backend::NativeError::PointerChainError;
+use crate::collector::backend::{ProcessBackend, select_and_walk};
+use crate::collector::offsets::WuwaOffset;
 use anyhow::{Context, Result, bail};
 use goblin::mach::constants::cputype;
 use goblin::mach::load_command::CommandVariant;
@@ -430,8 +430,8 @@ impl ProcessBackend for MacProc {
                 })
             },
             |addr| read_task_memory::<u64>(task, addr),
-            |addr| read_task_memory::<crate::process_backend::FTransformDouble>(task, addr),
-            |addr| read_task_memory::<crate::process_backend::FIntVector>(task, addr),
+            |addr| read_task_memory::<crate::collector::backend::FTransformDouble>(task, addr),
+            |addr| read_task_memory::<crate::collector::backend::FIntVector>(task, addr),
         )
     }
 

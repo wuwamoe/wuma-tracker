@@ -1,26 +1,16 @@
 mod app_state;
+mod collector;
 mod config;
 #[cfg(test)]
 mod contract_tests;
-#[cfg(windows)]
-mod doctor;
-#[cfg(windows)]
-mod driver_service;
 mod events;
 mod game_launcher;
-#[cfg(target_os = "macos")]
-mod mac_proc;
-mod native_collector;
-mod offset_manager;
-mod offsets;
 mod peer_manager;
-mod process_backend;
+mod platform;
 mod protocol;
 mod room_code_generator;
 mod rtc_supervisor;
 mod signaling_handler;
-#[cfg(windows)]
-mod win_proc_driver;
 
 use std::sync::Arc;
 
@@ -38,7 +28,7 @@ use tokio::sync::{Mutex, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 #[cfg(windows)]
-const GAME_PROCESS_NAME: &str = win_proc_driver::ioctls::TARGET_PROCESS_NAME;
+const GAME_PROCESS_NAME: &str = platform::windows::driver_client::ioctls::TARGET_PROCESS_NAME;
 #[cfg(target_os = "macos")]
 const GAME_PROCESS_NAME: &str = "Client-Mac-Shipping";
 
@@ -104,9 +94,11 @@ async fn write_config(
 /// 드라이버 진단 (specs/0014). Windows 전용.
 #[cfg(windows)]
 #[tauri::command]
-async fn run_driver_doctor(app_handle: AppHandle) -> Result<doctor::DoctorReport, String> {
+async fn run_driver_doctor(
+    app_handle: AppHandle,
+) -> Result<platform::windows::doctor::DoctorReport, String> {
     let version = app_handle.package_info().version.to_string();
-    tokio::task::spawn_blocking(move || doctor::run(&version))
+    tokio::task::spawn_blocking(move || platform::windows::doctor::run(&version))
         .await
         .map_err(|e| format!("앱 내부 오류: {}", e))
 }
@@ -296,14 +288,14 @@ pub async fn run() {
             // 재부팅 후엔 드라이버 서비스(start= demand)를 아무도 다시 시작해주지
             // 않으므로, 앱 실행 시점에 직접 보장한다 (driver_service.rs 참고).
             #[cfg(windows)]
-            driver_service::ensure_running();
+            platform::windows::driver_service::ensure_running();
 
             // GlobalState 변경을 감지해 프론트엔드로 emit하는 백그라운드 태스크
             app_state::spawn_state_emitter(app.handle());
 
             let handle = app.handle().clone();
             tokio::spawn(async move {
-                offset_manager::start_offset_loading(handle, offsets_for_setup).await;
+                collector::offset_loader::start_offset_loading(handle, offsets_for_setup).await;
             });
 
             let quit_menu = MenuItem::with_id(app, TRAY_ID_QUIT, "종료", true, None::<&str>)?;
@@ -408,7 +400,7 @@ pub async fn run() {
     // 트래킹함 — run_return이 실제로 반환하는 건 앱이 진짜로 종료될 때뿐이므로
     // (트레이 메뉴 "종료" -> app.exit(0)), 드라이버 서비스 정지도 여기서만 한다.
     #[cfg(windows)]
-    driver_service::stop();
+    platform::windows::driver_service::stop();
 
     println!("Tauri app window closed. Starting final cleanup...");
     shutdown_token.cancel();

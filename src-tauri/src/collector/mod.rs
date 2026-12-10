@@ -1,11 +1,12 @@
-#[cfg(target_os = "macos")]
-use crate::mac_proc::MacProc as PlatformProc;
-use crate::offsets::TrackerConfig;
-use crate::process_backend::NativeError;
-use crate::process_backend::ProcessBackend;
+pub mod backend;
+pub mod offset_loader;
+pub mod offsets;
+
+use crate::collector::backend::NativeError;
+use crate::collector::backend::ProcessBackend;
+use crate::collector::offsets::TrackerConfig;
+use crate::platform::PlatformProc;
 use crate::protocol::PlayerInfo;
-#[cfg(windows)]
-use crate::win_proc_driver::WinProcDriver as PlatformProc;
 
 #[cfg(not(any(windows, target_os = "macos")))]
 compile_error!("Native process tracking is supported only on Windows and macOS.");

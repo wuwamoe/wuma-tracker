@@ -1,4 +1,4 @@
-use crate::offsets::TrackerConfig;
+use crate::collector::offsets::TrackerConfig;
 use anyhow::{Context, Result, anyhow};
 use std::fs;
 use std::path::PathBuf;

@@ -1,4 +1,4 @@
-use crate::offsets::WuwaOffset;
+use crate::collector::offsets::WuwaOffset;
 use crate::protocol::PlayerInfo;
 use NativeError::{PointerChainError, ValueReadError};
 use std::f32::consts::PI;

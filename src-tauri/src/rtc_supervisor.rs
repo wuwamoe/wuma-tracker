@@ -1,7 +1,7 @@
 use crate::app_state;
-use crate::native_collector::CollectorMessage;
-use crate::native_collector::{NativeCollector, collection_loop};
-use crate::offsets::TrackerConfig;
+use crate::collector::CollectorMessage;
+use crate::collector::offsets::TrackerConfig;
+use crate::collector::{NativeCollector, collection_loop};
 use crate::peer_manager::PeerManager;
 use crate::protocol::{RtcSignal, SignalPacket};
 use crate::room_code_generator::generate_room_code_base36;
