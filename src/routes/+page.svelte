@@ -35,6 +35,8 @@
   import * as api from '$lib/tauri/api';
   import { checkUpdates } from '$lib/updater';
   import { GAME_EXE_NAME, isWindows } from '$lib/platform';
+  import { buildWriteConfigArgs } from '$lib/logic/config-payload';
+  import { errorText, formatRoomCode } from '$lib/logic/format';
   import { Checkbox } from '$lib/components/ui/checkbox';
   import { Input } from '$lib/components/ui/input';
   import { RadioGroup, RadioGroupItem } from '$lib/components/ui/radio-group';
@@ -269,7 +271,7 @@
       },
       error: (err) => {
         console.error('Attach failed:', err);
-        return `게임 연결 실패: ${err instanceof Error ? err.message : String(err)}`;
+        return `게임 연결 실패: ${errorText(err)}`;
       },
     });
   }
@@ -342,25 +344,27 @@
     toast.promise(promise, {
       loading: '게임 실행 중... (최대 60초 소요)',
       success: '게임 실행됨!',
-      error: (err) =>
-        `게임 실행 실패: ${err instanceof Error ? err.message : String(err)}`,
+      error: (err) => `게임 실행 실패: ${errorText(err)}`,
     });
   }
 
   async function saveGamePath(path: string) {
     try {
       const config = await api.getConfig();
-      await api.writeConfig({
-        ip: config.ip ?? null,
-        port: config.port ?? null,
-        useSecureConnection: config.useSecureConnection ?? null,
-        autoAttachEnabled,
-        startInTray,
-        gamePath: path,
-        launchArgs,
-        graphicsPreset: graphicsPreset || null,
-        exitWithGame,
-      });
+      await api.writeConfig(
+        buildWriteConfigArgs(
+          {
+            autoAttachEnabled,
+            startInTray,
+            exitWithGame,
+            launchArgs,
+            graphicsPreset,
+            gamePath: path,
+          },
+          config,
+          'savePath',
+        ),
+      );
       savedGamePath = path;
       toast.success('게임 경로가 저장되었습니다.');
     } catch (err) {
@@ -372,17 +376,20 @@
     event.preventDefault();
 
     const handler = async () => {
-      await api.writeConfig({
-        ip: null,
-        port: null,
-        useSecureConnection: null,
-        autoAttachEnabled: autoAttachEnabled,
-        startInTray: startInTray,
-        gamePath: savedGamePath,
-        launchArgs: launchArgs,
-        graphicsPreset: graphicsPreset || null,
-        exitWithGame,
-      });
+      await api.writeConfig(
+        buildWriteConfigArgs(
+          {
+            autoAttachEnabled,
+            startInTray,
+            exitWithGame,
+            launchArgs,
+            graphicsPreset,
+            gamePath: savedGamePath,
+          },
+          null,
+          'apply',
+        ),
+      );
       await api.restartServer();
     };
 
@@ -391,7 +398,7 @@
       success: '설정이 적용되었고 서버가 재시작되었습니다.',
       error: (err) => {
         console.error('Apply and restart failed:', err);
-        return `작업 실패: ${err instanceof Error ? err.message : String(err)}`;
+        return `작업 실패: ${errorText(err)}`;
       },
     });
   }
@@ -401,9 +408,7 @@
   }
 
   let formattedConnectionCode = $derived(
-    globalState.externalConnectionCode
-      ? `${globalState.externalConnectionCode.substring(0, 4)}-${globalState.externalConnectionCode.substring(4)}`
-      : '',
+    formatRoomCode(globalState.externalConnectionCode),
   );
 </script>
 
