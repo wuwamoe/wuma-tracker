@@ -21,8 +21,6 @@
 //! afterward — there is no separate user-facing state this module needs to
 //! own.
 
-use std::ffi::OsStr;
-use std::os::windows::ffi::OsStrExt;
 use std::ptr::null_mut;
 
 use winapi::um::winsvc::{
@@ -31,16 +29,7 @@ use winapi::um::winsvc::{
     SERVICE_STATUS, SERVICE_STOP, StartServiceW,
 };
 
-const SERVICE_NAME: &str = "WumaDisplayService";
-const ERROR_SERVICE_ALREADY_RUNNING: i32 = 1056;
-const ERROR_SERVICE_NOT_ACTIVE: i32 = 1062;
-
-fn wide(s: &str) -> Vec<u16> {
-    OsStr::new(s)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect()
-}
+use super::scm::{ERROR_SERVICE_ALREADY_RUNNING, ERROR_SERVICE_NOT_ACTIVE, SERVICE_NAME, wide};
 
 /// Starts the driver service if it isn't already running.
 pub fn ensure_running() {
