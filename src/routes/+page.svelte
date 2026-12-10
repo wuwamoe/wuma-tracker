@@ -1,7 +1,6 @@
 <script lang="ts">
   // Tauri API 및 플러그인 임포트
   import { exit } from '@tauri-apps/plugin-process';
-  import { getVersion } from '@tauri-apps/api/app';
 
   // Svelte 및 라이브러리 임포트
   import toast from 'svelte-5-french-toast';
@@ -31,11 +30,15 @@
   import IconStethoscope from '~icons/mdi/stethoscope';
 
   // 타입 및 유틸리티 임포트
-  import type { DoctorReport, GlobalState, PlayerInfo } from '$lib/tauri/types';
+  import type { DoctorReport } from '$lib/tauri/types';
   import * as api from '$lib/tauri/api';
-  import { checkUpdates } from '$lib/updater';
+  import { errorBanner, initTracker, tracker } from '$lib/state/tracker.svelte';
+  import {
+    applyAndRestart as applyConfigAndRestart,
+    config,
+    saveGamePath,
+  } from '$lib/state/config.svelte';
   import { GAME_EXE_NAME, isWindows } from '$lib/platform';
-  import { buildWriteConfigArgs } from '$lib/logic/config-payload';
   import { errorText, formatRoomCode } from '$lib/logic/format';
   import { Checkbox } from '$lib/components/ui/checkbox';
   import { Input } from '$lib/components/ui/input';
@@ -55,23 +58,7 @@
     TooltipTrigger,
   } from '$lib/components/ui/tooltip';
 
-  let globalState = $state<GlobalState>({
-    procState: 0,
-    serverState: 0,
-  });
-  let pLocation = $state<PlayerInfo>(); // 플레이어 위치 정보
   let settingsExpanded = $state<boolean>(false); // 고급 설정 확장 여부
-  let trackerError = $state(''); // 트래커 오류 메시지
-  let errorLastUpdated = $state<number | null>(null); // 마지막 오류 수신 시각
-  let errorElapsed = $state(0); // 오류 표시 경과 시간(초)
-  const showError = $derived(trackerError !== '' && errorElapsed < 60);
-  let appversion = $state(''); // 앱 버전
-  let autoAttachEnabled = $state(false);
-  let startInTray = $state(false);
-  let exitWithGame = $state(false); // 연결된 게임이 종료되면 트래커도 종료
-  let savedGamePath = $state<string | null>(null);
-  let launchArgs = $state(''); // 게임 실행 시 전달할 추가 명령 인자
-  let graphicsPreset = $state(''); // -krqlv 그래픽 프리셋 ('' = 미지정)
   const graphicsPresets = [
     { value: '', label: '미지정' },
     { value: 'sd', label: 'SD' },
@@ -80,9 +67,6 @@
   ];
 
   // 드라이버 진단 (specs/0014). Windows 전용.
-  // Depends on the Rust NativeError::DriverUnavailable message being the only
-  // tracker error that contains this word (pinned by a Rust test).
-  const isDriverError = $derived(trackerError.includes('드라이버'));
   let doctorRunning = $state(false);
   let doctorReport = $state<DoctorReport | null>(null);
   let showDoctor = $state(false);
@@ -94,8 +78,7 @@
       doctorReport = await api.runDriverDoctor();
       showDoctor = true;
       if (doctorReport.ok) {
-        trackerError = '';
-        errorLastUpdated = null;
+        errorBanner.clear();
       }
     } catch (err) {
       toast.error(`진단 실패: ${err}`);
@@ -124,8 +107,7 @@
   async function silentAttach() {
     try {
       await api.findAndAttach();
-      trackerError = '';
-      errorLastUpdated = null;
+      errorBanner.clear();
       toast.success('자동으로 게임에 연결되었습니다.');
     } catch (err) {}
   }
@@ -145,9 +127,9 @@
   }
 
   async function copyCodeToClipboard() {
-    if (!globalState.externalConnectionCode) return;
+    if (!tracker.globalState.externalConnectionCode) return;
     try {
-      await writeText(globalState.externalConnectionCode);
+      await writeText(tracker.globalState.externalConnectionCode);
       toast.success('방 코드가 클립보드에 복사되었습니다.');
     } catch (err) {
       console.error('Failed to copy code: ', err);
@@ -160,9 +142,9 @@
     let intervalId: ReturnType<typeof setInterval> | undefined;
 
     // 자동 연결 기능이 활성화되어 있고, 게임이 연결되지 않았을 때만 인터벌 시작
-    if (autoAttachEnabled && globalState.procState === 0) {
+    if (config.autoAttachEnabled && tracker.globalState.procState === 0) {
       intervalId = setInterval(() => {
-        if (globalState.procState === 0) {
+        if (tracker.globalState.procState === 0) {
           silentAttach();
         }
       }, 5000); // 5초
@@ -177,83 +159,16 @@
   });
 
   // --- 초기화 및 설정 로드 ---
-  $effect(() => {
-    // 업데이트 확인
-    checkUpdates();
-
-    // 저장된 설정 불러오기
-    api
-      .getConfig()
-      .then((config) => {
-        autoAttachEnabled = config.autoAttachEnabled ?? false;
-        startInTray = config.startInTray ?? false;
-        exitWithGame = config.exitWithGame ?? false;
-        savedGamePath = config.gamePath ?? null;
-        launchArgs = config.launchArgs ?? '';
-        graphicsPreset = config.graphicsPreset ?? '';
-      })
-      .catch((err) => {
-        console.error('Failed to load config:', err);
-        toast.error('설정 불러오기 실패');
-      });
-
-    // 전역 상태 동기화
-    api
-      .getGlobalState()
-      .then((state) => {
-        globalState = state;
-      })
-      .catch((err) => {
-        console.error('전역 상태 동기화 실패:', err);
-      });
-
-    // 앱 버전 가져오기
-    getVersion()
-      .then((x) => (appversion = x))
-      .catch((err) => {
-        console.error('Failed to get app version:', err);
-      });
-
-    // --- 이벤트 리스너 설정 ---
-    // 플레이어 위치 변경 리스너
-    const unlistenLocation = api.onLocationChange((info) => {
-      pLocation = info;
-    });
-    // 트래커 오류 리스너
-    const unlistenError = api.onTrackerError((message) => {
-      trackerError = message;
-      errorLastUpdated = Date.now();
-      errorElapsed = 0;
-    });
-    const unlistenToastError = api.onErrorToast((message) => {
-      console.error(message);
-      toast.error(message, {
-        duration: 3000,
-        position: 'top-center',
-      });
-    });
-    const unlistenServerState = api.onGlobalStateChange((state) => {
-      console.log(state);
-      globalState = state;
-    });
-
-    // 컴포넌트 언마운트 시 리스너 해제
-    return () => {
-      unlistenLocation.then((f) => f());
-      unlistenError.then((f) => f());
-      unlistenServerState.then((f) => f());
-      unlistenToastError.then((f) => f());
-    };
-  });
+  $effect(() => initTracker());
 
   // 오류 타이머: 오류 수신 시점부터 초 단위로 경과 시간 추적, 60초 후 자동 숨김
   $effect(() => {
-    const updated = errorLastUpdated;
+    const updated = errorBanner.lastUpdated;
     if (!updated) return;
 
-    errorElapsed = 0;
+    errorBanner.elapsed = 0;
     const interval = setInterval(() => {
-      errorElapsed = Math.floor((Date.now() - updated) / 1000);
+      errorBanner.elapsed = Math.floor((Date.now() - updated) / 1000);
     }, 1000);
 
     return () => clearInterval(interval);
@@ -265,8 +180,7 @@
     toast.promise(api.findAndAttach(), {
       loading: '게임 프로세스 찾는 중...',
       success: () => {
-        trackerError = '';
-        errorLastUpdated = null;
+        errorBanner.clear();
         return '게임에 성공적으로 연결되었습니다.';
       },
       error: (err) => {
@@ -277,8 +191,8 @@
   }
 
   async function launchGame() {
-    if (savedGamePath) {
-      doLaunch(savedGamePath);
+    if (config.savedGamePath) {
+      doLaunch(config.savedGamePath);
       return;
     }
     await openGamePathPicker('launch');
@@ -336,9 +250,8 @@
     const promise = api.launchAndAttach(path);
     promise
       .then(() => {
-        savedGamePath = path;
-        trackerError = '';
-        errorLastUpdated = null;
+        config.savedGamePath = path;
+        errorBanner.clear();
       })
       .catch(() => {});
     toast.promise(promise, {
@@ -348,59 +261,9 @@
     });
   }
 
-  async function saveGamePath(path: string) {
-    try {
-      const config = await api.getConfig();
-      await api.writeConfig(
-        buildWriteConfigArgs(
-          {
-            autoAttachEnabled,
-            startInTray,
-            exitWithGame,
-            launchArgs,
-            graphicsPreset,
-            gamePath: path,
-          },
-          config,
-          'savePath',
-        ),
-      );
-      savedGamePath = path;
-      toast.success('게임 경로가 저장되었습니다.');
-    } catch (err) {
-      toast.error(`경로 저장 실패: ${err}`);
-    }
-  }
-
   async function applyAndRestart(event: Event) {
     event.preventDefault();
-
-    const handler = async () => {
-      await api.writeConfig(
-        buildWriteConfigArgs(
-          {
-            autoAttachEnabled,
-            startInTray,
-            exitWithGame,
-            launchArgs,
-            graphicsPreset,
-            gamePath: savedGamePath,
-          },
-          null,
-          'apply',
-        ),
-      );
-      await api.restartServer();
-    };
-
-    toast.promise(handler(), {
-      loading: '설정 저장 및 서버 재시작 중...',
-      success: '설정이 적용되었고 서버가 재시작되었습니다.',
-      error: (err) => {
-        console.error('Apply and restart failed:', err);
-        return `작업 실패: ${errorText(err)}`;
-      },
-    });
+    applyConfigAndRestart();
   }
 
   async function quit() {
@@ -408,7 +271,7 @@
   }
 
   let formattedConnectionCode = $derived(
-    formatRoomCode(globalState.externalConnectionCode),
+    formatRoomCode(tracker.globalState.externalConnectionCode),
   );
 </script>
 
@@ -436,41 +299,41 @@
             </TooltipContent>
           </Tooltip>
 
-          {#if appversion}
-            <Badge variant="outline">v{appversion}</Badge>
+          {#if tracker.appVersion}
+            <Badge variant="outline">v{tracker.appVersion}</Badge>
           {/if}
         </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2">
         <div
-          class={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${globalState.procState === 0 ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-600 dark:text-green-400'}`}
+          class={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${tracker.globalState.procState === 0 ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-600 dark:text-green-400'}`}
         >
           <div
-            class={`w-2 h-2 rounded-full flex-shrink-0 ${globalState.procState === 0 ? 'bg-red-500' : 'bg-green-500'}`}
+            class={`w-2 h-2 rounded-full flex-shrink-0 ${tracker.globalState.procState === 0 ? 'bg-red-500' : 'bg-green-500'}`}
           ></div>
-          {globalState.procState === 0 ? '게임 미연결' : '게임 연결됨'}
-          {#if globalState.procState === 1 && globalState.activeOffsetName}
+          {tracker.globalState.procState === 0 ? '게임 미연결' : '게임 연결됨'}
+          {#if tracker.globalState.procState === 1 && tracker.globalState.activeOffsetName}
             <Badge variant="secondary" class="ml-auto text-xs"
-              >{globalState.activeOffsetName}</Badge
+              >{tracker.globalState.activeOffsetName}</Badge
             >
           {/if}
-          {#if autoAttachEnabled && globalState.procState === 0}
+          {#if config.autoAttachEnabled && tracker.globalState.procState === 0}
             <IconRestart class="ml-auto h-3.5 w-3.5 animate-reverse-spin" />
           {/if}
         </div>
 
         <div
-          class={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${globalState.serverState === 0 ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-600 dark:text-green-400'}`}
+          class={`flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${tracker.globalState.serverState === 0 ? 'bg-red-500/10 text-red-500' : 'bg-green-500/10 text-green-600 dark:text-green-400'}`}
         >
           <div
-            class={`w-2 h-2 rounded-full flex-shrink-0 ${globalState.serverState === 0 ? 'bg-red-500' : 'bg-green-500'}`}
+            class={`w-2 h-2 rounded-full flex-shrink-0 ${tracker.globalState.serverState === 0 ? 'bg-red-500' : 'bg-green-500'}`}
           ></div>
-          {globalState.serverState === 0 ? '서버 비활성' : '서버 활성'}
+          {tracker.globalState.serverState === 0 ? '서버 비활성' : '서버 활성'}
         </div>
       </div>
 
-      {#if globalState.externalConnectionCode}
+      {#if tracker.globalState.externalConnectionCode}
         <div
           class="flex items-center gap-2 rounded-md bg-muted px-3 py-2 text-sm"
         >
@@ -488,25 +351,31 @@
         </div>
       {/if}
 
-      {#if globalState.procState === 1 && pLocation}
+      {#if tracker.globalState.procState === 1 && tracker.location}
         <div class="grid grid-cols-3 gap-2 text-sm text-center">
           <div class="bg-muted rounded-md py-2">
             <p class="text-xs text-muted-foreground mb-0.5">X</p>
-            <p class="font-mono font-medium">{Math.round(pLocation.x / 100)}</p>
+            <p class="font-mono font-medium">
+              {Math.round(tracker.location.x / 100)}
+            </p>
           </div>
           <div class="bg-muted rounded-md py-2">
             <p class="text-xs text-muted-foreground mb-0.5">Y</p>
-            <p class="font-mono font-medium">{Math.round(pLocation.y / 100)}</p>
+            <p class="font-mono font-medium">
+              {Math.round(tracker.location.y / 100)}
+            </p>
           </div>
           <div class="bg-muted rounded-md py-2">
             <p class="text-xs text-muted-foreground mb-0.5">Z</p>
-            <p class="font-mono font-medium">{Math.round(pLocation.z / 100)}</p>
+            <p class="font-mono font-medium">
+              {Math.round(tracker.location.z / 100)}
+            </p>
           </div>
         </div>
       {/if}
 
       <div class="flex gap-2 pt-2">
-        {#if globalState.procState === 0}
+        {#if tracker.globalState.procState === 0}
           <Button class="flex-1" onclick={launchGame} disabled={launchScanning}>
             <IconPlay class="mr-2 h-4 w-4" />
             {launchScanning ? '경로 탐색 중...' : '게임 실행'}
@@ -514,11 +383,11 @@
         {/if}
         <Button
           class="flex-1"
-          variant={globalState.procState === 1 ? 'outline' : 'default'}
+          variant={tracker.globalState.procState === 1 ? 'outline' : 'default'}
           onclick={attach}
         >
           <IconConnection class="mr-2 h-4 w-4" />
-          {globalState.procState === 1 ? '재연결' : '게임 연결'}
+          {tracker.globalState.procState === 1 ? '재연결' : '게임 연결'}
         </Button>
         <Button variant="destructive" class="flex-1" onclick={quit}>
           <IconPower class="mr-2 h-4 w-4" />
@@ -548,11 +417,11 @@
           id="advanced-settings"
           class="space-y-4 p-4 border rounded-lg bg-background shadow-sm"
         >
-          {#if showError}
+          {#if errorBanner.show}
             <Alert variant="destructive">
-              <AlertTitle>트래커 오류 ({errorElapsed}초)</AlertTitle>
-              <AlertDescription>{trackerError}</AlertDescription>
-              {#if isWindows && isDriverError}
+              <AlertTitle>트래커 오류 ({errorBanner.elapsed}초)</AlertTitle>
+              <AlertDescription>{errorBanner.message}</AlertDescription>
+              {#if isWindows && errorBanner.isDriverError}
                 <Button
                   variant="outline"
                   size="sm"
@@ -572,21 +441,24 @@
           {/if}
 
           <div class="flex items-center space-x-2 pt-3">
-            <Checkbox id="auto-attach" bind:checked={autoAttachEnabled} />
+            <Checkbox
+              id="auto-attach"
+              bind:checked={config.autoAttachEnabled}
+            />
             <Label for="auto-attach" class="font-normal cursor-pointer">
               게임 자동 연결
             </Label>
           </div>
 
           <div class="flex items-center space-x-2 pt-3">
-            <Checkbox id="start-in-tray" bind:checked={startInTray} />
+            <Checkbox id="start-in-tray" bind:checked={config.startInTray} />
             <Label for="start-in-tray" class="font-normal cursor-pointer">
               트레이 상태로 시작 (윈도우 숨김)
             </Label>
           </div>
 
           <div class="flex items-center space-x-2 pt-3">
-            <Checkbox id="exit-with-game" bind:checked={exitWithGame} />
+            <Checkbox id="exit-with-game" bind:checked={config.exitWithGame} />
             <Label for="exit-with-game" class="font-normal cursor-pointer">
               게임 종료 시 트래커도 함께 종료
             </Label>
@@ -594,9 +466,9 @@
 
           <div class="space-y-2 pt-3">
             <Label class="text-sm font-medium">게임 경로</Label>
-            {#if savedGamePath}
+            {#if config.savedGamePath}
               <p class="text-xs font-mono text-muted-foreground break-all">
-                {savedGamePath}
+                {config.savedGamePath}
               </p>
             {:else}
               <p class="text-xs text-muted-foreground">저장된 경로 없음</p>
@@ -609,20 +481,20 @@
               disabled={launchScanning}
             >
               <IconFolder class="mr-2 h-4 w-4" />
-              경로 {savedGamePath ? '변경' : '설정'}
+              경로 {config.savedGamePath ? '변경' : '설정'}
             </Button>
           </div>
 
           <div class="space-y-2 pt-3">
             <Label class="text-sm font-medium">그래픽 프리셋</Label>
             <RadioGroup
-              bind:value={graphicsPreset}
+              bind:value={config.graphicsPreset}
               class="grid grid-cols-4 gap-2"
             >
               {#each graphicsPresets as preset}
                 <label
                   for="preset-{preset.value || 'none'}"
-                  class="flex items-center justify-center gap-2 rounded-md border px-2 py-1.5 text-sm cursor-pointer transition-colors hover:bg-accent {graphicsPreset ===
+                  class="flex items-center justify-center gap-2 rounded-md border px-2 py-1.5 text-sm cursor-pointer transition-colors hover:bg-accent {config.graphicsPreset ===
                   preset.value
                     ? 'border-primary bg-primary/5'
                     : 'border-border'}"
@@ -647,7 +519,7 @@
             >
             <Input
               id="launch-args"
-              bind:value={launchArgs}
+              bind:value={config.launchArgs}
               placeholder="공백으로 구분"
             />
             <p class="text-xs text-muted-foreground">
