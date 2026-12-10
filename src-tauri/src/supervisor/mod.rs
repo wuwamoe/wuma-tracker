@@ -82,17 +82,13 @@ impl Supervisor {
                     let client_id = event.from.clone();
                     let result = match event.msg {
                         RtcSignal::NewPeer => {
-                            let result = self.peer_manager.handle_new_external_client(client_id).await;
-                            self.tracking.try_start_collector().await;
-                            result
+                            self.peer_manager.handle_new_external_client(client_id).await
                         }
                         RtcSignal::PeerLeft => {
                             self.peer_manager.handle_client_disconnect(client_id).await
                         }
                         RtcSignal::NewLocalPeer => {
-                            let result = self.peer_manager.handle_new_local_client(client_id).await;
-                            self.tracking.try_start_collector().await;
-                            result
+                            self.peer_manager.handle_new_local_client(client_id).await
                         }
                         _ => self.peer_manager.handle_signaling_message(event).await,
                     };
