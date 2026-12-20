@@ -41,16 +41,20 @@ pub(crate) fn build_tray(app: &App) -> tauri::Result<()> {
                 button_state: MouseButtonState::Up,
                 ..
             } => {
-                let app = tray.app_handle();
-                if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-                    let _ = window.show();
-                    let _ = window.set_focus();
-                }
+                show_main_window(tray.app_handle());
             }
             _ => {}
         })
         .build(app)?;
     Ok(())
+}
+
+/// Shows the main window, even one hidden in the tray, and focuses it.
+pub(crate) fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
 }
 
 /// Closing the window hides it; the app keeps tracking from the tray.
@@ -69,10 +73,7 @@ pub(crate) fn install_close_to_tray(app: &App) {
 /// Shows the window, or with start-in-tray only posts a notification.
 pub(crate) fn show_or_notify_on_start(handle: &AppHandle, start_in_tray: bool) {
     if !start_in_tray {
-        if let Some(window) = handle.get_webview_window(MAIN_WINDOW_LABEL) {
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
+        show_main_window(handle);
     } else if let Err(e) = handle
         .notification()
         .builder()

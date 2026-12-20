@@ -18,10 +18,8 @@ use std::sync::Arc;
 
 use crate::supervisor::{Supervisor, SupervisorHandle};
 use app_state::{GlobalState, TauriState};
-use tauri::Manager;
 use tokio::sync::{Mutex, mpsc, watch};
 use tokio_util::sync::CancellationToken;
-use tray::MAIN_WINDOW_LABEL;
 
 /// Setup tasks below run on this tokio runtime; Tauri runs async commands on
 /// its own. The two meet only through channels (supervisor_tx, the state
@@ -43,12 +41,9 @@ pub async fn run() {
     builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(desktop)]
     {
-        // QUIRK(WUMA-74): only focuses; a tray-hidden window stays hidden.
+        // A second launch brings back the window, even one hidden in the tray.
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            let _ = app
-                .get_webview_window(MAIN_WINDOW_LABEL)
-                .expect("no main window")
-                .set_focus();
+            tray::show_main_window(app);
         }));
     }
 
