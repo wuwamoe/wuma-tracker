@@ -172,7 +172,7 @@
       "driver/Cargo.toml": "b57a2b1c3e0287b5914af9c37eebae7b94b558ec",
       "driver/shared/ioctls.rs": "451ab166ef01f1ed46a6ceb27241122edb19b541",
       "driver/signed/WumaDisplayService.sys": "3f126ed17ab63cd97af2aa16ba467835e18cb34c",
-      "driver/src/main.rs": "f3ef02cc941a923e567f56a8418ed443d02d3523"
+      "driver/src/main.rs": "7c2dcf2fa0c9d998d3c98106de79f0d08d060afd"
     }
   }
 }
