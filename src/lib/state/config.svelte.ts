@@ -1,7 +1,10 @@
 // The settings form and the two ways it is saved.
 import toast from 'svelte-5-french-toast';
 import * as api from '$lib/tauri/api';
-import { buildWriteConfigArgs } from '$lib/logic/config-payload';
+import {
+  buildWriteConfigArgs,
+  DEFAULT_CHECK_NEAREST_KEY,
+} from '$lib/logic/config-payload';
 import { errorText } from '$lib/logic/format';
 
 class ConfigState {
@@ -14,6 +17,8 @@ class ConfigState {
   launchArgs = $state('');
   /** -krqlv 그래픽 프리셋 ('' = 미지정) */
   graphicsPreset = $state('');
+  /** 가장 가까운 핀을 체크하는 키 ('' = 사용 안 함) */
+  checkNearestKey = $state(DEFAULT_CHECK_NEAREST_KEY);
 }
 
 export const config = new ConfigState();
@@ -25,6 +30,7 @@ function form(gamePath: string | null) {
     exitWithGame: config.exitWithGame,
     launchArgs: config.launchArgs,
     graphicsPreset: config.graphicsPreset,
+    checkNearestKey: config.checkNearestKey,
     gamePath,
   };
 }
@@ -40,6 +46,8 @@ export function loadConfig() {
       config.savedGamePath = stored.gamePath ?? null;
       config.launchArgs = stored.launchArgs ?? '';
       config.graphicsPreset = stored.graphicsPreset ?? '';
+      config.checkNearestKey =
+        stored.checkNearestKey ?? DEFAULT_CHECK_NEAREST_KEY;
     })
     .catch((err) => {
       console.error('Failed to load config:', err);

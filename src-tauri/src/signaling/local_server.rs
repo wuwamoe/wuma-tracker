@@ -266,6 +266,10 @@ mod tests {
             r#"{"type":"data","data":{"x":1.0,"y":2.0,"z":3.0,"pitch":0.0,"yaw":0.0,"roll":0.0}}"#
         );
 
+        // A hotkey press arrives as a bare frame.
+        peers.send_check_nearest().await;
+        assert_eq!(next_text(&mut ws).await, r#"{"type":"check-nearest"}"#);
+
         // A Close frame produces PeerLeft for the same client.
         ws.close(Some(CloseFrame {
             code: CloseCode::Normal,

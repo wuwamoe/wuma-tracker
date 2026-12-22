@@ -180,6 +180,23 @@ impl PeerManager {
         Ok(())
     }
 
+    /// Tells every local client, and only those, that the hotkey was pressed.
+    pub async fn send_check_nearest(&self) {
+        for (client_id, peer) in &self.peers {
+            if !matches!(peer, ManagedPeer::Local) {
+                continue;
+            }
+            let packet = SignalPacket {
+                from: SERVER_ID.to_string(),
+                to: client_id.clone(),
+                msg: RtcSignal::CheckNearest,
+            };
+            if let Err(e) = self.outbound_tx.send(packet).await {
+                log::warn!("[{}] Failed to send the hotkey press: {}", client_id, e);
+            }
+        }
+    }
+
     pub async fn broadcast_data(&self, message: &PlayerInfo) -> Result<()> {
         let payload = serde_json::to_string(message)
             .context("DataChannel send error: could not serialize data")?;

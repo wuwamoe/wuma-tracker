@@ -20,6 +20,7 @@ const config = {
   launchArgs: '-dx12',
   graphicsPreset: 'hd',
   exitWithGame: false,
+  checkNearestKey: null,
 };
 
 const globalState = {

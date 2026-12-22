@@ -129,6 +129,7 @@ impl Supervisor {
                                 log::error!("Error sending collector error to frontend: {}", e);
                             }
                         }
+                        CollectorMessage::CheckNearest => self.peer_manager.send_check_nearest().await,
                         CollectorMessage::BackendLabel(name) => {
                             log::info!("Successfully found and locked onto offset: {}", name);
                             app_state::mutate_global_state(&app_handle, |s| s.active_offset_name = Some(name.clone()));
@@ -167,6 +168,7 @@ impl Supervisor {
                         }
                         SupervisorCommand::RestartSignalingServer => {
                             let config = crate::config::load_or_default(app_handle.clone()).await;
+                            self.tracking.apply_config(&config);
                             let (listen_ip, listen_port) = crate::config::listen_addr(&config);
                             if let Err(e) = self.signaling_handler.restart_local_server(
                                 StateHandle::from_app(&app_handle),

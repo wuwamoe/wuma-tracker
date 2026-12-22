@@ -39,6 +39,9 @@ pub enum RtcSignal {
     NewLocalPeer,
     LocalOffer,
     Data(PlayerInfo),
+    /// The hotkey was pressed: check the pin nearest to the player. Sent only
+    /// to local clients, so a room's host can't check pins for its viewers.
+    CheckNearest,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug)]

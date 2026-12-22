@@ -5,6 +5,9 @@ use crate::app_state;
 use crate::collector::CollectorMessage;
 use crate::collector::offsets::TrackerConfig;
 use crate::collector::{NativeCollector, collection_loop};
+use crate::config::LocalStorageConfig;
+#[cfg(windows)]
+use crate::platform::windows::hotkey::{self, HotkeyCode};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 use tokio::sync::{Mutex, mpsc};
@@ -15,6 +18,8 @@ pub(super) struct Tracking {
     cancel: Option<CancellationToken>,
     offsets: Arc<Mutex<Option<TrackerConfig>>>,
     collector_rx: mpsc::Receiver<CollectorMessage>,
+    #[cfg(windows)]
+    hotkey: HotkeyCode,
 }
 
 impl Tracking {
@@ -27,7 +32,16 @@ impl Tracking {
             cancel: None,
             offsets,
             collector_rx,
+            #[cfg(windows)]
+            hotkey: HotkeyCode::default(),
         }
+    }
+
+    /// Takes over the settings a running watcher can pick up.
+    #[cfg_attr(not(windows), allow(unused_variables))]
+    pub(super) fn apply_config(&self, config: &LocalStorageConfig) {
+        #[cfg(windows)]
+        self.hotkey.set(config.check_nearest_key.as_deref());
     }
 
     /// The next collector message, for the supervisor's select! arm.
@@ -108,6 +122,7 @@ impl Tracking {
             Ok(collector) => {
                 *self.instance.lock().await = Some(collector);
                 log::info!("Process attached successfully.");
+                self.apply_config(&crate::config::load_or_default(app_handle.clone()).await);
                 self.try_start_collector().await;
                 app_state::mutate_global_state(&app_handle, |s| {
                     s.proc_state = app_state::PROC_ATTACHED
@@ -135,6 +150,12 @@ impl Tracking {
             let (pm_tx, pm_rx) = mpsc::channel(100);
             self.collector_rx = pm_rx;
 
+            #[cfg(windows)]
+            tokio::spawn(hotkey::watch(
+                self.hotkey.clone(),
+                pm_tx.clone(),
+                cancel.clone(),
+            ));
             tokio::spawn(collection_loop(
                 self.instance.clone(),
                 pm_tx,

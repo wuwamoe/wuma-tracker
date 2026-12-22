@@ -191,8 +191,8 @@ fn open_driver() -> Result<winapi::um::winnt::HANDLE, NativeError> {
     Ok(handle)
 }
 
-/// 프로세스 이름으로 PID 찾기 (attach 시점의 1회성 존재 확인용)
-fn find_pid_by_name(name: &str) -> Option<u32> {
+/// 프로세스 이름으로 PID 찾기 (attach 시점의 1회성 존재 확인과 단축키 감시용)
+pub(super) fn find_pid_by_name(name: &str) -> Option<u32> {
     use std::ffi::CStr;
     use winapi::um::tlhelp32::{
         CreateToolhelp32Snapshot, PROCESSENTRY32, Process32First, Process32Next, TH32CS_SNAPPROCESS,

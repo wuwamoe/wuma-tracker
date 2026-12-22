@@ -12,9 +12,10 @@ export interface AppConfig {
   launchArgs?: string;
   graphicsPreset?: string;
   exitWithGame?: boolean;
+  checkNearestKey?: string;
 }
 
-/** The nine write_config arguments; null clears a key. */
+/** The ten write_config arguments; null clears a key. */
 export interface WriteConfigArgs {
   ip: string | null;
   port: number | null;
@@ -25,6 +26,8 @@ export interface WriteConfigArgs {
   launchArgs: string;
   graphicsPreset: string | null;
   exitWithGame: boolean;
+  /** `F1` to `F12`; '' is off, and an absent one means F9. */
+  checkNearestKey: string;
 }
 
 export interface GlobalState {

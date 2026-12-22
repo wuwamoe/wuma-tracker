@@ -57,7 +57,8 @@
         "handle-location-change",
         "handle-tracker-error",
         "report-error-toast",
-        "handle-global-state-change"
+        "handle-global-state-change",
+        "checkNearestKey"
       ]
     },
     {
@@ -136,7 +137,9 @@
         "Client-Mac-Shipping",
         "\"show\"",
         "\"quit\"",
-        "com.wumadevs.wumatracker"
+        "com.wumadevs.wumatracker",
+        "check-nearest",
+        "checkNearestKey"
       ]
     }
   ],

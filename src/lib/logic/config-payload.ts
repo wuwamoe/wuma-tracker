@@ -1,5 +1,8 @@
 import type { AppConfig, WriteConfigArgs } from '../tauri/types';
 
+/** The hotkey when config.json has none; Rust has the same default. */
+export const DEFAULT_CHECK_NEAREST_KEY = 'F9';
+
 /** The settings form as the page holds it. */
 export interface ConfigForm {
   autoAttachEnabled: boolean;
@@ -8,6 +11,8 @@ export interface ConfigForm {
   launchArgs: string;
   /** '' = 미지정 */
   graphicsPreset: string;
+  /** '' = 사용 안 함 */
+  checkNearestKey: string;
   /** The game path to write: the saved one ('apply') or the new one ('savePath'). */
   gamePath: string | null;
 }
@@ -37,6 +42,7 @@ export function buildWriteConfigArgs(
       launchArgs: form.launchArgs,
       graphicsPreset: form.graphicsPreset || null,
       exitWithGame: form.exitWithGame,
+      checkNearestKey: form.checkNearestKey,
     };
   }
   // QUIRK(WUMA-77): also writes unsaved form state, not just the path.
@@ -50,5 +56,6 @@ export function buildWriteConfigArgs(
     launchArgs: form.launchArgs,
     graphicsPreset: form.graphicsPreset || null,
     exitWithGame: form.exitWithGame,
+    checkNearestKey: form.checkNearestKey,
   };
 }
