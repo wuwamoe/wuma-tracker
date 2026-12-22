@@ -191,12 +191,12 @@ struct PlayerCoordConfig {
     add_world_origin: bool,
 }
 
-// v3.4.0+ offsets: GWorld -> OwningGameInstance(+440) -> LocalPlayers[0]
+// GWorld -> OwningGameInstance(+464; +440 before WUMA-104) -> LocalPlayers[0]
 // (TArray data +64, element 0 +0) -> PlayerController(+56) ->
 // AcknowledgedPawn(+832) -> RootComponent(+416) -> ComponentToWorld(+480, a
 // full FTransform read directly, not another pointer dereference).
 static PLAYER_COORD_CONFIG: PlayerCoordConfig = PlayerCoordConfig {
-    chain: [440, 64, 0, 56, 832, 416],
+    chain: [464, 64, 0, 56, 832, 416],
     relative_location_offset: 480,
     // ComponentToWorld.Translation is relative to UWorld's current local
     // origin, which UE re-bases near the player as they travel far from
