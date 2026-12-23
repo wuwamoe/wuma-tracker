@@ -7,7 +7,7 @@ use crate::collector::offsets::TrackerConfig;
 use crate::collector::{NativeCollector, collection_loop};
 use crate::config::LocalStorageConfig;
 #[cfg(windows)]
-use crate::platform::windows::hotkey::{self, HotkeyCode};
+use crate::platform::windows::hotkey::{self, Hotkeys};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 use tokio::sync::{Mutex, mpsc};
@@ -19,7 +19,7 @@ pub(super) struct Tracking {
     offsets: Arc<Mutex<Option<TrackerConfig>>>,
     collector_rx: mpsc::Receiver<CollectorMessage>,
     #[cfg(windows)]
-    hotkey: HotkeyCode,
+    hotkeys: Hotkeys,
 }
 
 impl Tracking {
@@ -33,7 +33,7 @@ impl Tracking {
             offsets,
             collector_rx,
             #[cfg(windows)]
-            hotkey: HotkeyCode::default(),
+            hotkeys: Hotkeys::default(),
         }
     }
 
@@ -41,7 +41,7 @@ impl Tracking {
     #[cfg_attr(not(windows), allow(unused_variables))]
     pub(super) fn apply_config(&self, config: &LocalStorageConfig) {
         #[cfg(windows)]
-        self.hotkey.set(config.check_nearest_key.as_deref());
+        self.hotkeys.set(config);
     }
 
     /// The next collector message, for the supervisor's select! arm.
@@ -152,7 +152,7 @@ impl Tracking {
 
             #[cfg(windows)]
             tokio::spawn(hotkey::watch(
-                self.hotkey.clone(),
+                self.hotkeys.clone(),
                 pm_tx.clone(),
                 cancel.clone(),
             ));

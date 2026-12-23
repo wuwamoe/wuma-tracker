@@ -44,6 +44,10 @@ fn rtc_signal_unit_variants() {
         to_json(&RtcSignal::CheckNearest),
         r#"{"type":"check-nearest"}"#
     );
+    assert_eq!(
+        to_json(&RtcSignal::ViewNearest),
+        r#"{"type":"view-nearest"}"#
+    );
 }
 
 #[test]
@@ -181,10 +185,11 @@ fn config_serializes_all_keys_in_order() {
         graphics_preset: Some("hd".into()),
         exit_with_game: Some(true),
         check_nearest_key: Some("F9".into()),
+        view_nearest_key: Some("F10".into()),
     };
     assert_eq!(
         to_json(&c),
-        r#"{"ip":"127.0.0.1","port":46821,"useSecureConnection":null,"autoAttachEnabled":true,"startInTray":false,"gamePath":"C:\\Games\\Client-Win64-Shipping.exe","launchArgs":null,"graphicsPreset":"hd","exitWithGame":true,"checkNearestKey":"F9"}"#
+        r#"{"ip":"127.0.0.1","port":46821,"useSecureConnection":null,"autoAttachEnabled":true,"startInTray":false,"gamePath":"C:\\Games\\Client-Win64-Shipping.exe","launchArgs":null,"graphicsPreset":"hd","exitWithGame":true,"checkNearestKey":"F9","viewNearestKey":"F10"}"#
     );
 }
 
@@ -196,13 +201,14 @@ fn config_missing_and_unknown_keys() {
     assert!(c.exit_with_game.is_none());
     assert!(c.graphics_preset.is_none());
     assert!(c.check_nearest_key.is_none());
+    assert!(c.view_nearest_key.is_none());
 }
 
 #[test]
 fn config_default_is_all_null() {
     assert_eq!(
         to_json(&LocalStorageConfig::default()),
-        r#"{"ip":null,"port":null,"useSecureConnection":null,"autoAttachEnabled":null,"startInTray":null,"gamePath":null,"launchArgs":null,"graphicsPreset":null,"exitWithGame":null,"checkNearestKey":null}"#
+        r#"{"ip":null,"port":null,"useSecureConnection":null,"autoAttachEnabled":null,"startInTray":null,"gamePath":null,"launchArgs":null,"graphicsPreset":null,"exitWithGame":null,"checkNearestKey":null,"viewNearestKey":null}"#
     );
 }
 

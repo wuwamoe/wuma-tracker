@@ -27,7 +27,7 @@ pub struct PlayerInfo {
     pub world: Option<String>,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Debug)]
+#[derive(Clone, serde::Serialize, serde::Deserialize, Debug)]
 #[serde(tag = "type", content = "data")]
 #[serde(rename_all = "kebab-case")]
 pub enum RtcSignal {
@@ -42,6 +42,9 @@ pub enum RtcSignal {
     /// The hotkey was pressed: check the pin nearest to the player. Sent only
     /// to local clients, so a room's host can't check pins for its viewers.
     CheckNearest,
+    /// The other hotkey: open the nearest pin's description, or close the open
+    /// one. Local clients only, too.
+    ViewNearest,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug)]

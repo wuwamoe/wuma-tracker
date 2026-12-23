@@ -58,7 +58,8 @@
         "handle-tracker-error",
         "report-error-toast",
         "handle-global-state-change",
-        "checkNearestKey"
+        "checkNearestKey",
+        "viewNearestKey"
       ]
     },
     {
@@ -139,7 +140,9 @@
         "\"quit\"",
         "com.wumadevs.wumatracker",
         "check-nearest",
-        "checkNearestKey"
+        "view-nearest",
+        "checkNearestKey",
+        "viewNearestKey"
       ]
     }
   ],

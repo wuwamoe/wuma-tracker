@@ -22,9 +22,11 @@ pub enum CollectorMessage {
     TransientError(String),
     Terminated,
     BackendLabel(String),
-    /// The hotkey was pressed (Windows only, `platform/windows/hotkey.rs`).
+    /// A hotkey was pressed (Windows only, `platform/windows/hotkey.rs`).
     #[cfg_attr(not(windows), allow(dead_code))]
     CheckNearest,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    ViewNearest,
 }
 
 /// OS별 게임 프로세스 래퍼.
@@ -204,6 +206,7 @@ mod tests {
                 CollectorMessage::Terminated => "terminated".to_string(),
                 CollectorMessage::BackendLabel(l) => format!("label:{l}"),
                 CollectorMessage::CheckNearest => "check-nearest".to_string(),
+                CollectorMessage::ViewNearest => "view-nearest".to_string(),
             })
             .collect()
     }

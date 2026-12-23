@@ -267,8 +267,10 @@ mod tests {
         );
 
         // A hotkey press arrives as a bare frame.
-        peers.send_check_nearest().await;
+        peers.send_hotkey(RtcSignal::CheckNearest).await;
         assert_eq!(next_text(&mut ws).await, r#"{"type":"check-nearest"}"#);
+        peers.send_hotkey(RtcSignal::ViewNearest).await;
+        assert_eq!(next_text(&mut ws).await, r#"{"type":"view-nearest"}"#);
 
         // A Close frame produces PeerLeft for the same client.
         ws.close(Some(CloseFrame {

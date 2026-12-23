@@ -36,6 +36,7 @@ pub async fn write_config(
     graphics_preset: Option<String>,
     exit_with_game: Option<bool>,
     check_nearest_key: Option<String>,
+    view_nearest_key: Option<String>,
 ) -> Result<(), String> {
     let Ok(_) = config::save(
         app_handle,
@@ -50,6 +51,7 @@ pub async fn write_config(
             graphics_preset,
             exit_with_game,
             check_nearest_key,
+            view_nearest_key,
         },
     )
     .await

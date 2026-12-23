@@ -9,6 +9,10 @@
   import IconRestart from '~icons/mdi/restart';
   import IconFolder from '~icons/material-symbols/folder-open-outline-rounded';
   import IconStethoscope from '~icons/mdi/stethoscope';
+  import {
+    DEFAULT_CHECK_NEAREST_KEY,
+    DEFAULT_VIEW_NEAREST_KEY,
+  } from '$lib/logic/config-payload';
   import { isWindows } from '$lib/platform';
   import {
     applyAndRestart as applyConfigAndRestart,
@@ -142,7 +146,29 @@
       </div>
 
       {#if isWindows}
-        <HotkeySetting />
+        <HotkeySetting
+          id="check-nearest-key"
+          label="가까운 핀 체크 단축키"
+          bind:value={config.checkNearestKey}
+          defaultValue={DEFAULT_CHECK_NEAREST_KEY}
+          description="게임 중에 누르면 명조 맵스에서 가장 가까운 핀이 체크됩니다."
+        />
+        <HotkeySetting
+          id="view-nearest-key"
+          label="가까운 핀 설명 단축키"
+          bind:value={config.viewNearestKey}
+          defaultValue={DEFAULT_VIEW_NEAREST_KEY}
+          warning={config.viewNearestKey !== '' &&
+          config.viewNearestKey === config.checkNearestKey
+            ? '체크 단축키와 같아서 동작하지 않습니다. 다른 키로 바꾸세요.'
+            : ''}
+          description="게임 중에 누르면 가장 가까운 핀의 설명이 열리고, 다시 누르면 닫힙니다. PIP 창이 열려 있으면 PIP 창에 표시됩니다."
+        />
+        <p class="text-xs text-muted-foreground">
+          단축키를 바꾸려면 키 버튼을 누르고 원하는 키나 조합(Ctrl, Alt,
+          Shift)을 누르세요. 이 PC의 명조 맵스가 로컬 연결되어 있어야 하며, 키는
+          게임에도 입력됩니다.
+        </p>
       {/if}
 
       {#if isWindows}

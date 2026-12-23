@@ -129,7 +129,8 @@ impl Supervisor {
                                 log::error!("Error sending collector error to frontend: {}", e);
                             }
                         }
-                        CollectorMessage::CheckNearest => self.peer_manager.send_check_nearest().await,
+                        CollectorMessage::CheckNearest => self.peer_manager.send_hotkey(RtcSignal::CheckNearest).await,
+                        CollectorMessage::ViewNearest => self.peer_manager.send_hotkey(RtcSignal::ViewNearest).await,
                         CollectorMessage::BackendLabel(name) => {
                             log::info!("Successfully found and locked onto offset: {}", name);
                             app_state::mutate_global_state(&app_handle, |s| s.active_offset_name = Some(name.clone()));

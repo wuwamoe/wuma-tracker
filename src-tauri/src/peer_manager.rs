@@ -180,8 +180,8 @@ impl PeerManager {
         Ok(())
     }
 
-    /// Tells every local client, and only those, that the hotkey was pressed.
-    pub async fn send_check_nearest(&self) {
+    /// Tells every local client, and only those, that a hotkey was pressed.
+    pub async fn send_hotkey(&self, signal: RtcSignal) {
         for (client_id, peer) in &self.peers {
             if !matches!(peer, ManagedPeer::Local) {
                 continue;
@@ -189,7 +189,7 @@ impl PeerManager {
             let packet = SignalPacket {
                 from: SERVER_ID.to_string(),
                 to: client_id.clone(),
-                msg: RtcSignal::CheckNearest,
+                msg: signal.clone(),
             };
             if let Err(e) = self.outbound_tx.send(packet).await {
                 log::warn!("[{}] Failed to send the hotkey press: {}", client_id, e);

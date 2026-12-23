@@ -4,6 +4,7 @@ import * as api from '$lib/tauri/api';
 import {
   buildWriteConfigArgs,
   DEFAULT_CHECK_NEAREST_KEY,
+  DEFAULT_VIEW_NEAREST_KEY,
 } from '$lib/logic/config-payload';
 import { errorText } from '$lib/logic/format';
 
@@ -19,6 +20,8 @@ class ConfigState {
   graphicsPreset = $state('');
   /** 가장 가까운 핀을 체크하는 키 ('' = 사용 안 함) */
   checkNearestKey = $state(DEFAULT_CHECK_NEAREST_KEY);
+  /** 가장 가까운 핀의 설명을 여닫는 키 ('' = 사용 안 함) */
+  viewNearestKey = $state(DEFAULT_VIEW_NEAREST_KEY);
 }
 
 export const config = new ConfigState();
@@ -31,6 +34,7 @@ function form(gamePath: string | null) {
     launchArgs: config.launchArgs,
     graphicsPreset: config.graphicsPreset,
     checkNearestKey: config.checkNearestKey,
+    viewNearestKey: config.viewNearestKey,
     gamePath,
   };
 }
@@ -48,6 +52,7 @@ export function loadConfig() {
       config.graphicsPreset = stored.graphicsPreset ?? '';
       config.checkNearestKey =
         stored.checkNearestKey ?? DEFAULT_CHECK_NEAREST_KEY;
+      config.viewNearestKey = stored.viewNearestKey ?? DEFAULT_VIEW_NEAREST_KEY;
     })
     .catch((err) => {
       console.error('Failed to load config:', err);

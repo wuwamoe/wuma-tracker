@@ -1,9 +1,27 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
   import { Label } from '$lib/components/ui/label';
-  import { DEFAULT_CHECK_NEAREST_KEY } from '$lib/logic/config-payload';
   import { heldModifiers, hotkeyFrom } from '$lib/logic/hotkey';
-  import { config } from '$lib/state/config.svelte';
+
+  interface Props {
+    id: string;
+    label: string;
+    /** As config.json has it; '' is off. */
+    value: string;
+    defaultValue: string;
+    /** Shown under the buttons. */
+    description: string;
+    warning?: string;
+  }
+
+  let {
+    id,
+    label,
+    value = $bindable(),
+    defaultValue,
+    description,
+    warning = '',
+  }: Props = $props();
 
   let recording = $state(false);
   let held = $state('');
@@ -31,7 +49,7 @@
     held = heldModifiers(e);
     const hotkey = hotkeyFrom(e);
     if (hotkey !== null) {
-      config.checkNearestKey = hotkey;
+      value = hotkey;
       recording = false;
     }
   }
@@ -45,14 +63,11 @@
 <svelte:window onkeydowncapture={onKeydown} onkeyupcapture={onKeyup} />
 
 <div class="space-y-2 pt-3">
-  <Label for="check-nearest-key" class="text-sm font-medium"
-    >가까운 핀 체크 단축키</Label
-  >
+  <Label for={id} class="text-sm font-medium">{label}</Label>
   <div class="flex gap-2">
     <Button
-      id="check-nearest-key"
-      aria-label="가까운 핀 체크 단축키: {config.checkNearestKey ||
-        '사용 안 함'}"
+      {id}
+      aria-label="{label}: {value || '사용 안 함'}"
       variant="outline"
       size="sm"
       class="flex-1 {recording ? 'border-primary' : ''}"
@@ -62,29 +77,28 @@
       {#if recording}
         {held || '키를 누르세요 (Esc: 취소)'}
       {:else}
-        {config.checkNearestKey || '사용 안 함'}
+        {value || '사용 안 함'}
       {/if}
     </Button>
     <Button
       variant="ghost"
       size="sm"
-      onclick={() => (config.checkNearestKey = DEFAULT_CHECK_NEAREST_KEY)}
-      disabled={config.checkNearestKey === DEFAULT_CHECK_NEAREST_KEY}
+      onclick={() => (value = defaultValue)}
+      disabled={value === defaultValue}
     >
       기본값
     </Button>
     <Button
       variant="ghost"
       size="sm"
-      onclick={() => (config.checkNearestKey = '')}
-      disabled={config.checkNearestKey === ''}
+      onclick={() => (value = '')}
+      disabled={value === ''}
     >
       사용 안 함
     </Button>
   </div>
-  <p class="text-xs text-muted-foreground">
-    위 버튼을 누르고 원하는 키나 조합(Ctrl, Alt, Shift)을 누르세요. 게임 중에
-    누르면 명조 맵스에서 가장 가까운 핀이 체크됩니다. 이 PC의 명조 맵스가 로컬
-    연결되어 있어야 하며, 키는 게임에도 입력됩니다.
-  </p>
+  {#if warning}
+    <p class="text-xs text-destructive">{warning}</p>
+  {/if}
+  <p class="text-xs text-muted-foreground">{description}</p>
 </div>

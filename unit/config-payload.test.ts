@@ -8,6 +8,7 @@ const form = {
   launchArgs: '-dx12',
   graphicsPreset: 'hd',
   checkNearestKey: 'F8',
+  viewNearestKey: 'F7',
   gamePath: 'C:\\Games\\Client-Win64-Shipping.exe',
 };
 const stored = {
@@ -30,6 +31,7 @@ describe('buildWriteConfigArgs', () => {
       graphicsPreset: 'hd',
       exitWithGame: true,
       checkNearestKey: 'F8',
+      viewNearestKey: 'F7',
     });
   });
 
@@ -45,6 +47,7 @@ describe('buildWriteConfigArgs', () => {
       graphicsPreset: 'hd',
       exitWithGame: true,
       checkNearestKey: 'F8',
+      viewNearestKey: 'F7',
     });
   });
 
@@ -59,11 +62,12 @@ describe('buildWriteConfigArgs', () => {
 
   test('a hotkey switched off is written as an empty string, not null', () => {
     const args = buildWriteConfigArgs(
-      { ...form, checkNearestKey: '' },
+      { ...form, checkNearestKey: '', viewNearestKey: '' },
       null,
       'apply',
     );
     expect(args.checkNearestKey).toBe('');
+    expect(args.viewNearestKey).toBe('');
   });
 
   test('an unset graphics preset is written as null', () => {

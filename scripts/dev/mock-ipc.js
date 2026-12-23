@@ -21,6 +21,7 @@ const config = {
   graphicsPreset: 'hd',
   exitWithGame: false,
   checkNearestKey: null,
+  viewNearestKey: null,
 };
 
 const globalState = {

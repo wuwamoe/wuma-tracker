@@ -23,6 +23,8 @@ pub struct LocalStorageConfig {
     pub exit_with_game: Option<bool>,
     /// 가장 가까운 핀을 체크하는 키(예: `F9`, `Ctrl+Shift+Q`). 없으면 F9, 빈 문자열이면 꺼짐.
     pub check_nearest_key: Option<String>,
+    /// 가장 가까운 핀의 설명을 열고 닫는 키. 없으면 F10, 빈 문자열이면 꺼짐.
+    pub view_nearest_key: Option<String>,
 }
 
 impl Default for LocalStorageConfig {
@@ -38,6 +40,7 @@ impl Default for LocalStorageConfig {
             graphics_preset: None,
             exit_with_game: None,
             check_nearest_key: None,
+            view_nearest_key: None,
         }
     }
 }

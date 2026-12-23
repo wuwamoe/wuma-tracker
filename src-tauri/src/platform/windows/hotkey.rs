@@ -1,5 +1,5 @@
-//! The "check the nearest pin" key (spec 0017). It works only while the game
-//! window is in front, and is polled rather than registered: a registered
+//! The "check the nearest pin" and "show its description" keys (spec 0017).
+//! They work only while the game window is in front, and are polled rather than registered: a registered
 //! hotkey would swallow the key in every other app. The game sees it too.
 
 use std::sync::Arc;
@@ -14,11 +14,13 @@ use winapi::um::winuser::{
 
 use super::driver_client::find_pid_by_name;
 use crate::collector::CollectorMessage;
+use crate::config::LocalStorageConfig;
 use crate::game_launcher::GAME_PROCESS_NAME;
 
 const POLL: Duration = Duration::from_millis(30);
-/// Used when config.json has no `checkNearestKey`.
-const DEFAULT_KEY: &str = "F9";
+/// Used when config.json has no `checkNearestKey` or `viewNearestKey`.
+const DEFAULT_CHECK_KEY: &str = "F9";
+const DEFAULT_VIEW_KEY: &str = "F10";
 /// Key names and virtual-key codes, shared with the settings page.
 const KEYS: &str = include_str!("../../../../src/lib/logic/hotkey-keys.json");
 
@@ -28,17 +30,34 @@ const SHIFT: u32 = 1 << 18;
 /// The value of a `HotkeyCode` that is switched off.
 const OFF: u32 = 0;
 
-/// The hotkey to watch, shared so a settings change applies to a running
+/// The hotkeys to watch.
+#[derive(Clone, Default)]
+pub struct Hotkeys {
+    check: HotkeyCode,
+    view: HotkeyCode,
+}
+
+impl Hotkeys {
+    pub fn set(&self, config: &LocalStorageConfig) {
+        let key = |value: &Option<String>, default: &str| {
+            value.clone().unwrap_or_else(|| default.to_string())
+        };
+        self.check
+            .set(&key(&config.check_nearest_key, DEFAULT_CHECK_KEY));
+        self.view
+            .set(&key(&config.view_nearest_key, DEFAULT_VIEW_KEY));
+    }
+}
+
+/// One hotkey, shared so a settings change applies to a running
 /// watcher. One number, so a change is never seen half done: the virtual-key
 /// code in the low 16 bits, the modifiers above it.
 #[derive(Clone, Default)]
-pub struct HotkeyCode(Arc<AtomicU32>);
+struct HotkeyCode(Arc<AtomicU32>);
 
 impl HotkeyCode {
-    /// `checkNearestKey` from config.json: absent means the default key, and
-    /// an empty or unknown one means off.
-    pub fn set(&self, hotkey: Option<&str>) {
-        let hotkey = hotkey.unwrap_or(DEFAULT_KEY);
+    /// An empty or unknown hotkey means off.
+    fn set(&self, hotkey: &str) {
         let code = parse(hotkey).unwrap_or(OFF);
         if code == OFF && !hotkey.is_empty() {
             log::warn!("Hotkey: unknown key {hotkey:?}, switched off.");
@@ -78,6 +97,19 @@ fn parse(hotkey: &str) -> Option<u32> {
 fn modifiers_match(code: u32, held: u32) -> bool {
     let wanted = code & (CTRL | ALT | SHIFT);
     held & wanted == wanted && held & ALT == wanted & ALT
+}
+
+/// Which of [check, view] a tick's presses set off. One press can match both,
+/// as F9 and Ctrl+F9 do with Ctrl held: the one with more modifiers is meant,
+/// and the check wins a tie.
+fn winners(pressed: [Option<u32>; 2]) -> [bool; 2] {
+    match pressed {
+        [Some(check), Some(view)] if check & 0xFFFF == view & 0xFFFF => {
+            let view_wins = (view >> 16).count_ones() > (check >> 16).count_ones();
+            [!view_wins, view_wins]
+        }
+        _ => pressed.map(|code| code.is_some()),
+    }
 }
 
 fn held_modifiers() -> u32 {
@@ -124,7 +156,7 @@ fn foreground_pid() -> u32 {
 /// Reports presses until `cancel`. Runs alongside the collection loop, so only
 /// while the game is attached.
 pub async fn watch(
-    code: HotkeyCode,
+    hotkeys: Hotkeys,
     tx: mpsc::Sender<CollectorMessage>,
     cancel: CancellationToken,
 ) {
@@ -132,7 +164,7 @@ pub async fn watch(
         log::warn!("Hotkey: game process not found, not watching.");
         return;
     };
-    let mut detector = PressDetector::new();
+    let mut detectors = [PressDetector::new(), PressDetector::new()];
     let mut ticks = tokio::time::interval(POLL);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -140,17 +172,34 @@ pub async fn watch(
             _ = cancel.cancelled() => return,
             _ = ticks.tick() => {}
         }
-        match code.get() {
-            Some(code) if foreground_pid() == game_pid => {
-                let is_down = is_down((code & 0xFFFF) as i32);
-                if detector.step(is_down) && modifiers_match(code, held_modifiers()) {
-                    log::info!("Hotkey pressed.");
-                    if tx.send(CollectorMessage::CheckNearest).await.is_err() {
-                        return;
+        let in_front = foreground_pid() == game_pid;
+        let mut pressed = [None, None];
+        for (i, code) in [hotkeys.check.get(), hotkeys.view.get()]
+            .into_iter()
+            .enumerate()
+        {
+            match code {
+                Some(code) if in_front => {
+                    if detectors[i].step(is_down((code & 0xFFFF) as i32))
+                        && modifiers_match(code, held_modifiers())
+                    {
+                        pressed[i] = Some(code);
                     }
                 }
+                _ => detectors[i].skip(),
             }
-            _ => detector.skip(),
+        }
+        let [check, view] = winners(pressed);
+        for (fires, message) in [
+            (check, CollectorMessage::CheckNearest),
+            (view, CollectorMessage::ViewNearest),
+        ] {
+            if fires {
+                log::info!("Hotkey pressed.");
+                if tx.send(message).await.is_err() {
+                    return;
+                }
+            }
         }
     }
 }
@@ -185,14 +234,38 @@ mod tests {
     fn config_value_to_code() {
         let code = HotkeyCode::default();
         assert_eq!(code.get(), None);
-        code.set(None);
-        assert_eq!(code.get(), Some(0x78));
-        code.set(Some("Ctrl+F5"));
+        code.set("Ctrl+F5");
         assert_eq!(code.get(), Some(CTRL | 0x74));
-        code.set(Some(""));
+        code.set("");
         assert_eq!(code.get(), None);
-        code.set(Some("nonsense"));
+        code.set("nonsense");
         assert_eq!(code.get(), None);
+    }
+
+    #[test]
+    fn a_missing_key_is_the_default_and_an_empty_one_is_off() {
+        let hotkeys = Hotkeys::default();
+        let mut config = LocalStorageConfig::default();
+        hotkeys.set(&config);
+        assert_eq!(hotkeys.check.get(), Some(0x78));
+        assert_eq!(hotkeys.view.get(), Some(0x79));
+        config.view_nearest_key = Some("".into());
+        hotkeys.set(&config);
+        assert_eq!(hotkeys.check.get(), Some(0x78));
+        assert_eq!(hotkeys.view.get(), None);
+    }
+
+    #[test]
+    fn one_press_sets_off_one_of_two_like_hotkeys() {
+        let (f9, f10) = (parse("F9"), parse("F10"));
+        let ctrl_f9 = parse("Ctrl+F9");
+        assert_eq!(winners([None, None]), [false, false]);
+        assert_eq!(winners([f9, None]), [true, false]);
+        assert_eq!(winners([None, f10]), [false, true]);
+        assert_eq!(winners([f9, f10]), [true, true]);
+        assert_eq!(winners([f9, ctrl_f9]), [false, true]);
+        assert_eq!(winners([ctrl_f9, f9]), [true, false]);
+        assert_eq!(winners([f9, f9]), [true, false], "set to the same key");
     }
 
     #[test]
