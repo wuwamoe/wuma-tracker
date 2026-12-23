@@ -21,7 +21,7 @@ pub struct LocalStorageConfig {
     pub graphics_preset: Option<String>,
     /// 연결된 게임이 종료되면 트래커도 함께 종료한다 (기본: 꺼짐).
     pub exit_with_game: Option<bool>,
-    /// 가장 가까운 핀을 체크하는 키 이름(`F1`~`F12`). 없으면 F9, 빈 문자열이면 꺼짐.
+    /// 가장 가까운 핀을 체크하는 키(예: `F9`, `Ctrl+Shift+Q`). 없으면 F9, 빈 문자열이면 꺼짐.
     pub check_nearest_key: Option<String>,
 }
 

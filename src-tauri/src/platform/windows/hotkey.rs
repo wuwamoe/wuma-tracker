@@ -3,13 +3,13 @@
 //! hotkey would swallow the key in every other app. The game sees it too.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use winapi::um::winuser::{
-    GetAsyncKeyState, GetForegroundWindow, GetWindowThreadProcessId, VK_F1, VK_MENU,
+    GetAsyncKeyState, GetForegroundWindow, GetWindowThreadProcessId, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 
 use super::driver_client::find_pid_by_name;
@@ -19,31 +19,72 @@ use crate::game_launcher::GAME_PROCESS_NAME;
 const POLL: Duration = Duration::from_millis(30);
 /// Used when config.json has no `checkNearestKey`.
 const DEFAULT_KEY: &str = "F9";
-/// The value of a `HotkeyCode` that is switched off.
-const OFF: i32 = 0;
+/// Key names and virtual-key codes, shared with the settings page.
+const KEYS: &str = include_str!("../../../../src/lib/logic/hotkey-keys.json");
 
-/// The virtual-key code to watch, shared so a settings change applies to a
-/// running watcher.
+const CTRL: u32 = 1 << 16;
+const ALT: u32 = 1 << 17;
+const SHIFT: u32 = 1 << 18;
+/// The value of a `HotkeyCode` that is switched off.
+const OFF: u32 = 0;
+
+/// The hotkey to watch, shared so a settings change applies to a running
+/// watcher. One number, so a change is never seen half done: the virtual-key
+/// code in the low 16 bits, the modifiers above it.
 #[derive(Clone, Default)]
-pub struct HotkeyCode(Arc<AtomicI32>);
+pub struct HotkeyCode(Arc<AtomicU32>);
 
 impl HotkeyCode {
     /// `checkNearestKey` from config.json: absent means the default key, and
-    /// an empty or unknown name means off.
-    pub fn set(&self, name: Option<&str>) {
-        let code = vk_code(name.unwrap_or(DEFAULT_KEY)).unwrap_or(OFF);
+    /// an empty or unknown one means off.
+    pub fn set(&self, hotkey: Option<&str>) {
+        let hotkey = hotkey.unwrap_or(DEFAULT_KEY);
+        let code = parse(hotkey).unwrap_or(OFF);
+        if code == OFF && !hotkey.is_empty() {
+            log::warn!("Hotkey: unknown key {hotkey:?}, switched off.");
+        }
         self.0.store(code, Ordering::Relaxed);
     }
 
-    fn get(&self) -> Option<i32> {
+    fn get(&self) -> Option<u32> {
         Some(self.0.load(Ordering::Relaxed)).filter(|&code| code != OFF)
     }
 }
 
-/// `F1` to `F12`.
-fn vk_code(name: &str) -> Option<i32> {
-    let n: i32 = name.strip_prefix('F')?.parse().ok()?;
-    (1..=12).contains(&n).then(|| VK_F1 + n - 1)
+/// `Ctrl+Alt+Shift+<key>`, each modifier optional, in that order.
+fn parse(hotkey: &str) -> Option<u32> {
+    #[derive(serde::Deserialize)]
+    struct Key {
+        name: String,
+        vk: u32,
+    }
+
+    let mut modifiers = 0;
+    let mut name = hotkey;
+    for (prefix, bit) in [("Ctrl+", CTRL), ("Alt+", ALT), ("Shift+", SHIFT)] {
+        if let Some(rest) = name.strip_prefix(prefix) {
+            modifiers |= bit;
+            name = rest;
+        }
+    }
+    let keys: Vec<Key> = serde_json::from_str(KEYS).ok()?;
+    let key = keys.into_iter().find(|key| key.name == name)?;
+    Some(modifiers | key.vk)
+}
+
+/// Whether the modifiers `held` go with the hotkey. Extra Ctrl or Shift is
+/// fine, the player may be holding it to move; Alt is not, since Alt+F9 is
+/// NVIDIA's record shortcut.
+fn modifiers_match(code: u32, held: u32) -> bool {
+    let wanted = code & (CTRL | ALT | SHIFT);
+    held & wanted == wanted && held & ALT == wanted & ALT
+}
+
+fn held_modifiers() -> u32 {
+    [(VK_CONTROL, CTRL), (VK_MENU, ALT), (VK_SHIFT, SHIFT)]
+        .into_iter()
+        .filter(|&(vk, _)| is_down(vk))
+        .fold(0, |held, (_, bit)| held | bit)
 }
 
 /// Turns key states into presses: one per push, however long it is held.
@@ -100,9 +141,9 @@ pub async fn watch(
             _ = ticks.tick() => {}
         }
         match code.get() {
-            Some(vk) if foreground_pid() == game_pid => {
-                // Alt+F9 is NVIDIA's record shortcut, not ours.
-                if detector.step(is_down(vk)) && !is_down(VK_MENU) {
+            Some(code) if foreground_pid() == game_pid => {
+                let is_down = is_down((code & 0xFFFF) as i32);
+                if detector.step(is_down) && modifiers_match(code, held_modifiers()) {
                     log::info!("Hotkey pressed.");
                     if tx.send(CollectorMessage::CheckNearest).await.is_err() {
                         return;
@@ -119,12 +160,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn key_names() {
-        assert_eq!(vk_code("F1"), Some(0x70));
-        assert_eq!(vk_code("F9"), Some(0x78));
-        assert_eq!(vk_code("F12"), Some(0x7B));
-        for bad in ["", "F", "F0", "F13", "f9", "A", "9"] {
-            assert_eq!(vk_code(bad), None, "{bad}");
+    fn hotkey_names() {
+        assert_eq!(parse("F1"), Some(0x70));
+        assert_eq!(parse("F9"), Some(0x78));
+        assert_eq!(parse("Q"), Some(0x51));
+        assert_eq!(parse("Ctrl+Alt+Shift+Q"), Some(CTRL | ALT | SHIFT | 0x51));
+        assert_eq!(parse("Shift+-"), Some(SHIFT | 0xBD));
+        assert_eq!(parse("Ctrl+Num+"), Some(CTRL | 0x6B));
+        for bad in [
+            "",
+            "Ctrl",
+            "Ctrl+",
+            "F0",
+            "F25",
+            "f9",
+            "Shift+Ctrl+Q",
+            "Ctrl+Q+W",
+        ] {
+            assert_eq!(parse(bad), None, "{bad}");
         }
     }
 
@@ -134,10 +187,26 @@ mod tests {
         assert_eq!(code.get(), None);
         code.set(None);
         assert_eq!(code.get(), Some(0x78));
-        code.set(Some("F5"));
-        assert_eq!(code.get(), Some(0x74));
+        code.set(Some("Ctrl+F5"));
+        assert_eq!(code.get(), Some(CTRL | 0x74));
         code.set(Some(""));
         assert_eq!(code.get(), None);
+        code.set(Some("nonsense"));
+        assert_eq!(code.get(), None);
+    }
+
+    #[test]
+    fn modifiers() {
+        let f9 = parse("F9").unwrap();
+        assert!(modifiers_match(f9, 0));
+        assert!(modifiers_match(f9, SHIFT), "sprinting");
+        assert!(!modifiers_match(f9, ALT), "NVIDIA's shortcut");
+
+        let combo = parse("Ctrl+Alt+Q").unwrap();
+        assert!(modifiers_match(combo, CTRL | ALT));
+        assert!(!modifiers_match(combo, CTRL));
+        assert!(!modifiers_match(combo, ALT));
+        assert!(!modifiers_match(combo, 0));
     }
 
     #[test]

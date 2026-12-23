@@ -17,6 +17,7 @@
   import { doctor, runDoctor } from '$lib/state/doctor.svelte';
   import { gamePath, openGamePathPicker } from '$lib/state/game-path.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
+  import HotkeySetting from './HotkeySetting.svelte';
 
   let settingsExpanded = $state<boolean>(false); // 고급 설정 확장 여부
   const graphicsPresets = [
@@ -25,8 +26,6 @@
     { value: 'hd', label: 'HD' },
     { value: 'uhd', label: 'UHD' },
   ];
-
-  const functionKeys = Array.from({ length: 12 }, (_, i) => `F${i + 1}`);
 
   async function applyAndRestart(event: Event) {
     event.preventDefault();
@@ -143,25 +142,7 @@
       </div>
 
       {#if isWindows}
-        <div class="space-y-2 pt-3">
-          <Label for="check-nearest-key" class="text-sm font-medium"
-            >가까운 핀 체크 단축키</Label
-          >
-          <select
-            id="check-nearest-key"
-            bind:value={config.checkNearestKey}
-            class="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
-          >
-            <option value="">사용 안 함</option>
-            {#each functionKeys as key}
-              <option value={key}>{key}</option>
-            {/each}
-          </select>
-          <p class="text-xs text-muted-foreground">
-            게임 중에 누르면 명조 맵스에서 가장 가까운 핀이 체크됩니다. 이 PC의
-            명조 맵스가 로컬 연결되어 있어야 합니다. 키는 게임에도 입력됩니다.
-          </p>
-        </div>
+        <HotkeySetting />
       {/if}
 
       {#if isWindows}

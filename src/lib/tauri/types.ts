@@ -26,7 +26,7 @@ export interface WriteConfigArgs {
   launchArgs: string;
   graphicsPreset: string | null;
   exitWithGame: boolean;
-  /** `F1` to `F12`; '' is off, and an absent one means F9. */
+  /** e.g. `Ctrl+Shift+Q`; '' is off, and an absent one means F9. */
   checkNearestKey: string;
 }
 
