@@ -33,27 +33,13 @@ export function buildWriteConfigArgs(
   stored: AppConfig | null,
   mode: 'apply' | 'savePath',
 ): WriteConfigArgs {
-  if (mode === 'apply') {
-    // QUIRK(WUMA-77): drops a hand-set ip/port from config.json.
-    return {
-      ip: null,
-      port: null,
-      useSecureConnection: null,
-      autoAttachEnabled: form.autoAttachEnabled,
-      startInTray: form.startInTray,
-      gamePath: form.gamePath,
-      launchArgs: form.launchArgs,
-      graphicsPreset: form.graphicsPreset || null,
-      exitWithGame: form.exitWithGame,
-      checkNearestKey: form.checkNearestKey,
-      viewNearestKey: form.viewNearestKey,
-    };
-  }
-  // QUIRK(WUMA-77): also writes unsaved form state, not just the path.
+  // QUIRK(WUMA-77): 'apply' drops a hand-set ip/port from config.json, and
+  // 'savePath' also writes unsaved form state, not just the path.
+  const kept = mode === 'savePath' ? stored : null;
   return {
-    ip: stored?.ip ?? null,
-    port: stored?.port ?? null,
-    useSecureConnection: stored?.useSecureConnection ?? null,
+    ip: kept?.ip ?? null,
+    port: kept?.port ?? null,
+    useSecureConnection: kept?.useSecureConnection ?? null,
     autoAttachEnabled: form.autoAttachEnabled,
     startInTray: form.startInTray,
     gamePath: form.gamePath,
