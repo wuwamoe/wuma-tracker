@@ -24,6 +24,7 @@ use winapi::um::{
     winnt::{GENERIC_READ, GENERIC_WRITE},
 };
 
+use super::scm::wide;
 use crate::collector::backend::NativeError;
 use crate::collector::backend::ProcessBackend;
 use crate::collector::offsets::WuwaOffset;
@@ -164,14 +165,7 @@ fn describe_driver_stage(stage: u8) -> String {
 /// "드라이버 미로드"와 "이미 다른 핸들이 열려 있음"을 구분해도 사용자가 취할 수
 /// 있는 조치가 다르지 않다).
 fn open_driver() -> Result<winapi::um::winnt::HANDLE, NativeError> {
-    use std::ffi::OsStr;
-    use std::os::windows::ffi::OsStrExt;
-
-    let path_w: Vec<u16> = OsStr::new(DEVICE_NAME)
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-
+    let path_w = wide(DEVICE_NAME);
     let handle = unsafe {
         CreateFileW(
             path_w.as_ptr(),

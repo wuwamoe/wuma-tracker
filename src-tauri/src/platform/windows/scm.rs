@@ -42,7 +42,7 @@ pub(super) fn last_error() -> i32 {
 
 pub(super) struct Scm(SC_HANDLE);
 
-pub(super) struct Svc(SC_HANDLE);
+pub(super) struct Svc(pub(super) SC_HANDLE);
 
 impl Drop for Scm {
     fn drop(&mut self) {
