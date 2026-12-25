@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use tauri::{AppHandle, Manager};
 use tokio::fs::{create_dir_all, read_to_string, write};
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LocalStorageConfig {
     pub ip: Option<String>,
@@ -25,24 +25,6 @@ pub struct LocalStorageConfig {
     pub check_nearest_key: Option<String>,
     /// 가장 가까운 핀의 설명을 열고 닫는 키. 없으면 F10, 빈 문자열이면 꺼짐.
     pub view_nearest_key: Option<String>,
-}
-
-impl Default for LocalStorageConfig {
-    fn default() -> LocalStorageConfig {
-        LocalStorageConfig {
-            ip: None,
-            port: None,
-            use_secure_connection: None,
-            auto_attach_enabled: None,
-            start_in_tray: None,
-            game_path: None,
-            launch_args: None,
-            graphics_preset: None,
-            exit_with_game: None,
-            check_nearest_key: None,
-            view_nearest_key: None,
-        }
-    }
 }
 
 /// Local signaling server address when config.json does not set one.

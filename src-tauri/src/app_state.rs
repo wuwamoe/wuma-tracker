@@ -12,7 +12,7 @@ pub(crate) struct TauriState {
     pub(crate) global_state: watch::Sender<GlobalState>,
 }
 
-#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GlobalState {
     pub proc_state: i32,
@@ -20,18 +20,6 @@ pub struct GlobalState {
     pub connection_url: Option<String>,
     pub external_connection_code: Option<String>,
     pub active_offset_name: Option<String>,
-}
-
-impl Default for GlobalState {
-    fn default() -> GlobalState {
-        GlobalState {
-            proc_state: 0,
-            server_state: 0,
-            connection_url: None,
-            external_connection_code: None,
-            active_offset_name: None,
-        }
-    }
 }
 
 // GlobalState.proc_state / server_state values (numbers on the wire).
