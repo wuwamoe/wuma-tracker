@@ -13,6 +13,7 @@
     DEFAULT_CHECK_NEAREST_KEY,
     DEFAULT_VIEW_NEAREST_KEY,
   } from '$lib/logic/config-payload';
+  import { isMacUnsupportedHotkey } from '$lib/logic/hotkey';
   import { isWindows } from '$lib/platform';
   import {
     applyAndRestart as applyConfigAndRestart,
@@ -145,29 +146,42 @@
         </p>
       </div>
 
-      {#if isWindows}
-        <HotkeySetting
-          id="check-nearest-key"
-          label="가까운 핀 체크 단축키"
-          bind:value={config.checkNearestKey}
-          defaultValue={DEFAULT_CHECK_NEAREST_KEY}
-          description="게임 중에 누르면 명조 맵스에서 가장 가까운 핀이 체크됩니다."
-        />
-        <HotkeySetting
-          id="view-nearest-key"
-          label="가까운 핀 설명 단축키"
-          bind:value={config.viewNearestKey}
-          defaultValue={DEFAULT_VIEW_NEAREST_KEY}
-          warning={config.viewNearestKey !== '' &&
-          config.viewNearestKey === config.checkNearestKey
+      <HotkeySetting
+        id="check-nearest-key"
+        label="가까운 핀 체크 단축키"
+        bind:value={config.checkNearestKey}
+        defaultValue={DEFAULT_CHECK_NEAREST_KEY}
+        warning={!isWindows && isMacUnsupportedHotkey(config.checkNearestKey)
+          ? 'F21~F24 키는 macOS에서 지원되지 않습니다. 다른 키로 변경하세요.'
+          : ''}
+        description="게임 중에 누르면 명조 맵스에서 가장 가까운 핀이 체크됩니다."
+      />
+      <HotkeySetting
+        id="view-nearest-key"
+        label="가까운 핀 설명 단축키"
+        bind:value={config.viewNearestKey}
+        defaultValue={DEFAULT_VIEW_NEAREST_KEY}
+        warning={!isWindows && isMacUnsupportedHotkey(config.viewNearestKey)
+          ? 'F21~F24 키는 macOS에서 지원되지 않습니다. 다른 키로 변경하세요.'
+          : config.viewNearestKey !== '' &&
+              config.viewNearestKey === config.checkNearestKey
             ? '체크 단축키와 같아서 동작하지 않습니다. 다른 키로 바꾸세요.'
             : ''}
-          description="게임 중에 누르면 가장 가까운 핀의 설명이 열리고, 다시 누르면 닫힙니다. PIP 창이 열려 있으면 PIP 창에 표시됩니다."
-        />
+        description="게임 중에 누르면 가장 가까운 핀의 설명이 열리고, 다시 누르면 닫힙니다. PIP 창이 열려 있으면 PIP 창에 표시됩니다."
+      />
+      {#if isWindows}
         <p class="text-xs text-muted-foreground">
           단축키를 바꾸려면 키 버튼을 누르고 원하는 키나 조합(Ctrl, Alt,
           Shift)을 누르세요. 이 PC의 명조 맵스가 로컬 연결되어 있어야 하며, 키는
           게임에도 입력됩니다.
+        </p>
+      {:else}
+        <p class="text-xs text-muted-foreground">
+          단축키를 바꾸려면 키 버튼을 누르고 원하는 키나 조합(Control(Ctrl),
+          Option(Alt), Shift — Command·F21~F24 미지원)을 누르세요. 이 PC의 명조
+          맵스가 로컬 연결되어 있어야 하며, 게임이 활성 창일 때만 동작합니다.
+          지정한 키는 게임에 전달되지 않으므로 게임 내 이동·조작 키나 macOS
+          시스템 단축키(Mission Control 등)와 겹치지 않게 설정하세요.
         </p>
       {/if}
 

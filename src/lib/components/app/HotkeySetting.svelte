@@ -2,6 +2,7 @@
   import { Button } from '$lib/components/ui/button';
   import { Label } from '$lib/components/ui/label';
   import { heldModifiers, hotkeyFrom } from '$lib/logic/hotkey';
+  import { isWindows } from '$lib/platform';
 
   interface Props {
     id: string;
@@ -47,7 +48,7 @@
       return;
     }
     held = heldModifiers(e);
-    const hotkey = hotkeyFrom(e);
+    const hotkey = hotkeyFrom(e, { macOS: !isWindows });
     if (hotkey !== null) {
       value = hotkey;
       recording = false;

@@ -1,16 +1,27 @@
 import { describe, expect, test } from 'bun:test';
 import keys from '../src/lib/logic/hotkey-keys.json';
-import { hotkeyFrom, type KeyPress } from '../src/lib/logic/hotkey';
+import {
+  hotkeyFrom,
+  isMacUnsupportedHotkey,
+  type KeyPress,
+} from '../src/lib/logic/hotkey';
 
-const press = (code: string, extra: Partial<KeyPress> = {}) =>
-  hotkeyFrom({
-    code,
-    key: '',
-    ctrlKey: false,
-    altKey: false,
-    shiftKey: false,
-    ...extra,
-  });
+const press = (
+  code: string,
+  extra: Partial<KeyPress> = {},
+  options?: { macOS?: boolean },
+) =>
+  hotkeyFrom(
+    {
+      code,
+      key: '',
+      ctrlKey: false,
+      altKey: false,
+      shiftKey: false,
+      ...extra,
+    },
+    options,
+  );
 
 describe('hotkeyFrom', () => {
   test('a key alone, and with modifiers in a fixed order', () => {
@@ -31,6 +42,24 @@ describe('hotkeyFrom', () => {
     expect(press('AltRight', { altKey: true })).toBeNull();
     expect(press('MetaLeft')).toBeNull();
     expect(press('')).toBeNull();
+  });
+
+  test('Cmd (Meta) combinations are rejected instead of stripping Meta', () => {
+    expect(press('F9', { metaKey: true })).toBeNull();
+    expect(press('KeyQ', { metaKey: true })).toBeNull();
+    expect(press('F9', { metaKey: true, ctrlKey: true })).toBeNull();
+  });
+
+  test('F21-F24 are accepted on Windows and rejected on macOS', () => {
+    for (const key of ['F21', 'F22', 'F23', 'F24']) {
+      expect(press(key)).toBe(key);
+      expect(press(key, {}, { macOS: true })).toBeNull();
+      expect(isMacUnsupportedHotkey(key)).toBe(true);
+      expect(isMacUnsupportedHotkey(`Ctrl+${key}`)).toBe(true);
+    }
+    expect(press('F20', {}, { macOS: true })).toBe('F20');
+    expect(isMacUnsupportedHotkey('F20')).toBe(false);
+    expect(isMacUnsupportedHotkey('')).toBe(false);
   });
 
   test('the number pad follows NumLock', () => {

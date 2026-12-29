@@ -122,6 +122,8 @@ pub async fn run() {
     // (트레이 메뉴 "종료" -> app.exit(0)), 드라이버 서비스 정지도 여기서만 한다.
     #[cfg(windows)]
     platform::windows::driver_service::stop();
+    #[cfg(target_os = "macos")]
+    platform::macos::hotkey::shutdown();
 
     // QUIRK(WUMA-70): the driver is stopped above before the collector is
     // cancelled here.

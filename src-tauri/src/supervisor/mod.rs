@@ -169,7 +169,7 @@ impl Supervisor {
                         }
                         SupervisorCommand::RestartSignalingServer => {
                             let config = crate::config::load_or_default(app_handle.clone()).await;
-                            self.tracking.apply_config(&config);
+                            self.tracking.apply_config(&app_handle, &config);
                             let (listen_ip, listen_port) = crate::config::listen_addr(&config);
                             if let Err(e) = self.signaling_handler.restart_local_server(
                                 StateHandle::from_app(&app_handle),
