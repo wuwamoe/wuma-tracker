@@ -67,6 +67,19 @@ export interface DoctorReport {
   reportText: string;
 }
 
+/** macOS global hotkey registration failure for a single slot. */
+export interface HotkeySlotError {
+  key: string;
+  status: number;
+  message: string;
+}
+
+/** Latest macOS global hotkey registration status from the backend. */
+export interface HotkeyRegistrationStatus {
+  checkNearestError: HotkeySlotError | null;
+  viewNearestError: HotkeySlotError | null;
+}
+
 // GlobalState.procState / serverState values.
 export const PROC_DETACHED = 0;
 export const PROC_ATTACHED = 1;

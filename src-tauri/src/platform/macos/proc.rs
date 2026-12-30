@@ -139,6 +139,10 @@ impl MacProc {
         })
     }
 
+    pub fn pid(&self) -> c_int {
+        self.pid
+    }
+
     fn find_pid_by_name(name: &str) -> Option<c_int> {
         let mut capacity = 2048usize;
         loop {

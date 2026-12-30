@@ -88,6 +88,9 @@ pub async fn run() {
                 let config = config::load_or_default(handle.clone()).await;
                 let (listen_ip, listen_port) = config::listen_addr(&config);
 
+                #[cfg(target_os = "macos")]
+                platform::macos::hotkey::apply_config(&handle, &config);
+
                 let start_in_tray = config.start_in_tray.unwrap_or(false);
                 tray::show_or_notify_on_start(&handle, start_in_tray);
 
@@ -126,6 +129,8 @@ pub async fn run() {
     // (트레이 메뉴 "종료" -> app.exit(0)), 드라이버 서비스 정지도 여기서만 한다.
     #[cfg(windows)]
     platform::windows::driver_service::stop();
+    #[cfg(target_os = "macos")]
+    platform::macos::hotkey::shutdown();
 
     // QUIRK(WUMA-70): the driver is stopped above before the collector is
     // cancelled here.

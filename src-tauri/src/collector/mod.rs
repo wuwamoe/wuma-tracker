@@ -23,10 +23,8 @@ pub enum CollectorMessage {
     TransientError(String),
     Terminated,
     BackendLabel(String),
-    /// A hotkey was pressed (Windows only, `platform/windows/hotkey.rs`).
-    #[cfg_attr(not(windows), allow(dead_code))]
+    /// A hotkey was pressed (`platform/windows/hotkey.rs`, `platform/macos/hotkey.rs`).
     CheckNearest,
-    #[cfg_attr(not(windows), allow(dead_code))]
     ViewNearest,
 }
 
@@ -46,6 +44,11 @@ impl NativeCollector {
         let proc =
             tokio::task::spawn_blocking(move || PlatformProc::new(&proc_name, cache_dir)).await??;
         Ok(Self { proc })
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn pid(&self) -> i32 {
+        self.proc.pid()
     }
 }
 

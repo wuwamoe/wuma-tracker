@@ -134,6 +134,8 @@ pub async fn restart_external_signaling_client(app_handle: AppHandle) -> Result<
 
 #[tauri::command]
 pub async fn channel_get_config(app_handle: AppHandle) -> Result<LocalStorageConfig, String> {
+    #[cfg(target_os = "macos")]
+    crate::platform::macos::hotkey::emit_current_status(&app_handle);
     // QUIRK(WUMA-68): a missing config.json is an error the frontend shows as a toast.
     config::load(app_handle).await.map_err(|e| e.to_string())
 }

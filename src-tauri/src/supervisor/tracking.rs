@@ -38,10 +38,14 @@ impl Tracking {
     }
 
     /// Takes over the settings a running watcher can pick up.
-    #[cfg_attr(not(windows), allow(unused_variables))]
-    pub(super) fn apply_config(&self, config: &LocalStorageConfig) {
+    pub(super) fn apply_config(&self, app_handle: &AppHandle, config: &LocalStorageConfig) {
         #[cfg(windows)]
-        self.hotkeys.set(config);
+        {
+            let _ = app_handle;
+            self.hotkeys.set(config);
+        }
+        #[cfg(target_os = "macos")]
+        crate::platform::macos::hotkey::apply_config(app_handle, config);
     }
 
     /// The next collector message, for the supervisor's select! arm.
@@ -122,8 +126,11 @@ impl Tracking {
             Ok(collector) => {
                 *self.instance.lock().await = Some(collector);
                 log::info!("Process attached successfully.");
-                self.apply_config(&crate::config::load_or_default(app_handle.clone()).await);
-                self.try_start_collector().await;
+                self.apply_config(
+                    &app_handle,
+                    &crate::config::load_or_default(app_handle.clone()).await,
+                );
+                self.try_start_collector(&app_handle).await;
                 app_state::mutate_global_state(&app_handle, |s| {
                     s.proc_state = app_state::PROC_ATTACHED
                 });
@@ -141,28 +148,58 @@ impl Tracking {
         *self.instance.lock().await = None;
     }
 
-    pub(super) async fn try_start_collector(&mut self) {
-        if self.instance.lock().await.is_some() && self.cancel.is_none() {
-            log::info!("Conditions met. Starting collection loop.");
-            let cancel = CancellationToken::new();
-            self.cancel = Some(cancel.clone());
-
-            let (pm_tx, pm_rx) = mpsc::channel(100);
-            self.collector_rx = pm_rx;
-
-            #[cfg(windows)]
-            tokio::spawn(hotkey::watch(
-                self.hotkeys.clone(),
-                pm_tx.clone(),
-                cancel.clone(),
-            ));
-            tokio::spawn(collection_loop(
-                self.instance.clone(),
-                pm_tx,
-                cancel,
-                self.offsets.clone(),
-            ));
+    // Windows does not need app_handle when starting the hotkey watcher.
+    #[cfg_attr(windows, allow(unused_variables))]
+    pub(super) async fn try_start_collector(&mut self, app_handle: &AppHandle) {
+        if self.cancel.is_some() {
+            return;
         }
+        #[cfg(target_os = "macos")]
+        let game_pid = {
+            let guard = self.instance.lock().await;
+            let Some(collector) = guard.as_ref() else {
+                return;
+            };
+            collector.pid()
+        };
+        #[cfg(not(target_os = "macos"))]
+        if self.instance.lock().await.is_none() {
+            return;
+        }
+
+        log::info!("Conditions met. Starting collection loop.");
+        let cancel = CancellationToken::new();
+        self.cancel = Some(cancel.clone());
+
+        let (pm_tx, pm_rx) = mpsc::channel(100);
+        self.collector_rx = pm_rx;
+
+        #[cfg(windows)]
+        tokio::spawn(hotkey::watch(
+            self.hotkeys.clone(),
+            pm_tx.clone(),
+            cancel.clone(),
+        ));
+        #[cfg(target_os = "macos")]
+        {
+            let session_id = crate::platform::macos::hotkey::set_active_session(
+                app_handle,
+                game_pid,
+                pm_tx.clone(),
+            );
+            let cancel_hotkey = cancel.clone();
+            let hotkey_app = app_handle.clone();
+            tokio::spawn(async move {
+                cancel_hotkey.cancelled().await;
+                crate::platform::macos::hotkey::clear_active_session(&hotkey_app, session_id);
+            });
+        }
+        tokio::spawn(collection_loop(
+            self.instance.clone(),
+            pm_tx,
+            cancel,
+            self.offsets.clone(),
+        ));
     }
 
     async fn try_stop_collector(&mut self) {
