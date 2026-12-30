@@ -13,7 +13,7 @@
     DEFAULT_CHECK_NEAREST_KEY,
     DEFAULT_VIEW_NEAREST_KEY,
   } from '$lib/logic/config-payload';
-  import { isMacUnsupportedHotkey } from '$lib/logic/hotkey';
+  import { hotkeySlotWarning } from '$lib/logic/hotkey';
   import { isWindows } from '$lib/platform';
   import {
     applyAndRestart as applyConfigAndRestart,
@@ -21,10 +21,35 @@
   } from '$lib/state/config.svelte';
   import { doctor, runDoctor } from '$lib/state/doctor.svelte';
   import { gamePath, openGamePathPicker } from '$lib/state/game-path.svelte';
+  import { tracker } from '$lib/state/tracker.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
   import HotkeySetting from './HotkeySetting.svelte';
 
   let settingsExpanded = $state<boolean>(false); // 고급 설정 확장 여부
+  const checkKeyWarning = $derived(
+    hotkeySlotWarning({
+      value: config.checkNearestKey,
+      macOS: !isWindows,
+      registrationError: tracker.hotkeyStatus.checkNearestError,
+    }),
+  );
+  const viewKeyWarning = $derived(
+    hotkeySlotWarning({
+      value: config.viewNearestKey,
+      macOS: !isWindows,
+      duplicateOfCheck: config.viewNearestKey === config.checkNearestKey,
+      registrationError: tracker.hotkeyStatus.viewNearestError,
+    }),
+  );
+  const hasHotkeyRegistrationError = $derived(
+    !isWindows &&
+      ((config.checkNearestKey !== '' &&
+        tracker.hotkeyStatus.checkNearestError?.key ===
+          config.checkNearestKey) ||
+        (config.viewNearestKey !== '' &&
+          tracker.hotkeyStatus.viewNearestError?.key ===
+            config.viewNearestKey)),
+  );
   const graphicsPresets = [
     { value: '', label: '미지정' },
     { value: 'sd', label: 'SD' },
@@ -46,7 +71,14 @@
     aria-expanded={settingsExpanded}
     aria-controls="advanced-settings"
   >
-    고급 설정
+    <span class="flex items-center gap-2">
+      고급 설정
+      {#if hasHotkeyRegistrationError}
+        <span class="text-xs font-medium text-destructive">
+          단축키 등록 실패
+        </span>
+      {/if}
+    </span>
     {#if settingsExpanded}
       <MaterialSymbolsKeyboardArrowUpRounded class="h-5 w-5" />
     {:else}
@@ -151,9 +183,7 @@
         label="가까운 핀 체크 단축키"
         bind:value={config.checkNearestKey}
         defaultValue={DEFAULT_CHECK_NEAREST_KEY}
-        warning={!isWindows && isMacUnsupportedHotkey(config.checkNearestKey)
-          ? 'F21~F24 키는 macOS에서 지원되지 않습니다. 다른 키로 변경하세요.'
-          : ''}
+        warning={checkKeyWarning}
         description="게임 중에 누르면 명조 맵스에서 가장 가까운 핀이 체크됩니다."
       />
       <HotkeySetting
@@ -161,12 +191,7 @@
         label="가까운 핀 설명 단축키"
         bind:value={config.viewNearestKey}
         defaultValue={DEFAULT_VIEW_NEAREST_KEY}
-        warning={!isWindows && isMacUnsupportedHotkey(config.viewNearestKey)
-          ? 'F21~F24 키는 macOS에서 지원되지 않습니다. 다른 키로 변경하세요.'
-          : config.viewNearestKey !== '' &&
-              config.viewNearestKey === config.checkNearestKey
-            ? '체크 단축키와 같아서 동작하지 않습니다. 다른 키로 바꾸세요.'
-            : ''}
+        warning={viewKeyWarning}
         description="게임 중에 누르면 가장 가까운 핀의 설명이 열리고, 다시 누르면 닫힙니다. PIP 창이 열려 있으면 PIP 창에 표시됩니다."
       />
       {#if isWindows}

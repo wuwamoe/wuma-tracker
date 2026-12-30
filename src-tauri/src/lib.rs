@@ -84,6 +84,9 @@ pub async fn run() {
                 let config = config::load_or_default(handle.clone()).await;
                 let (listen_ip, listen_port) = config::listen_addr(&config);
 
+                #[cfg(target_os = "macos")]
+                platform::macos::hotkey::apply_config(&handle, &config);
+
                 let start_in_tray = config.start_in_tray.unwrap_or(false);
                 tray::show_or_notify_on_start(&handle, start_in_tray);
 

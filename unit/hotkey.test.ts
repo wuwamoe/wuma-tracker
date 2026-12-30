@@ -2,7 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import keys from '../src/lib/logic/hotkey-keys.json';
 import {
   hotkeyFrom,
+  hotkeySlotWarning,
   isMacUnsupportedHotkey,
+  shouldCancelHotkeyRecording,
   type KeyPress,
 } from '../src/lib/logic/hotkey';
 
@@ -75,4 +77,75 @@ test('no key is listed twice', () => {
   for (const field of ['name', 'code', 'vk'] as const) {
     expect(new Set(keys.map((k) => k[field])).size).toBe(keys.length);
   }
+});
+
+describe('shouldCancelHotkeyRecording', () => {
+  test('cancels only when recording and pointerdown lands outside button', () => {
+    expect(shouldCancelHotkeyRecording(true, false)).toBe(true);
+    expect(shouldCancelHotkeyRecording(true, true)).toBe(false);
+    expect(shouldCancelHotkeyRecording(false, false)).toBe(false);
+    expect(shouldCancelHotkeyRecording(false, true)).toBe(false);
+  });
+});
+
+describe('hotkeySlotWarning', () => {
+  const err = {
+    key: 'Alt+Q',
+    message: '등록 실패 안내',
+  };
+
+  test('shows macOS registration error only when matching key is active on macOS', () => {
+    expect(
+      hotkeySlotWarning({
+        value: 'Alt+Q',
+        macOS: true,
+        registrationError: err,
+      }),
+    ).toBe('등록 실패 안내');
+
+    // Changing to another key or disabling clears the warning immediately.
+    expect(
+      hotkeySlotWarning({
+        value: 'F9',
+        macOS: true,
+        registrationError: err,
+      }),
+    ).toBe('');
+    expect(
+      hotkeySlotWarning({
+        value: '',
+        macOS: true,
+        registrationError: err,
+      }),
+    ).toBe('');
+
+    // Windows never shows macOS registration errors.
+    expect(
+      hotkeySlotWarning({
+        value: 'Alt+Q',
+        macOS: false,
+        registrationError: err,
+      }),
+    ).toBe('');
+  });
+
+  test('prioritizes unsupported keys and duplicates ahead of registration errors', () => {
+    expect(
+      hotkeySlotWarning({
+        value: 'F21',
+        macOS: true,
+        duplicateOfCheck: true,
+        registrationError: { key: 'F21', message: 'backend' },
+      }),
+    ).toContain('F21~F24');
+
+    expect(
+      hotkeySlotWarning({
+        value: 'Alt+Q',
+        macOS: true,
+        duplicateOfCheck: true,
+        registrationError: err,
+      }),
+    ).toContain('체크 단축키와 같아서');
+  });
 });

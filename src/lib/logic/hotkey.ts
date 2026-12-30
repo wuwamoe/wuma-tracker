@@ -49,3 +49,45 @@ export function hotkeyFrom(
   if (options?.macOS && MACOS_UNSUPPORTED_KEYS.has(name)) return null;
   return heldModifiers(e) + name;
 }
+
+/**
+ * Whether a window pointerdown event should cancel an active hotkey recording.
+ * Clicking anywhere outside the trigger button cancels recording, even on
+ * macOS WebKit where clicking non-focusable elements or another button does
+ * not automatically move focus or fire `blur`.
+ */
+export function shouldCancelHotkeyRecording(
+  recording: boolean,
+  buttonContainsTarget: boolean,
+): boolean {
+  return recording && !buttonContainsTarget;
+}
+
+/**
+ * Returns the warning text for a hotkey slot, or '' when valid.
+ * Backend registration errors only apply on macOS while the current value
+ * still matches the key that failed to register.
+ */
+export function hotkeySlotWarning(options: {
+  value: string;
+  macOS: boolean;
+  duplicateOfCheck?: boolean;
+  registrationError?: { key: string; message: string } | null;
+}): string {
+  const { value, macOS, duplicateOfCheck, registrationError } = options;
+  if (macOS && isMacUnsupportedHotkey(value)) {
+    return 'F21~F24 키는 macOS에서 지원되지 않습니다. 다른 키로 변경하세요.';
+  }
+  if (duplicateOfCheck && value !== '') {
+    return '체크 단축키와 같아서 동작하지 않습니다. 다른 키로 바꾸세요.';
+  }
+  if (
+    macOS &&
+    value !== '' &&
+    registrationError &&
+    registrationError.key === value
+  ) {
+    return registrationError.message;
+  }
+  return '';
+}

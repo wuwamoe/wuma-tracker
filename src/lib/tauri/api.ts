@@ -6,6 +6,7 @@ import type {
   AppConfig,
   DoctorReport,
   GlobalState,
+  HotkeyRegistrationStatus,
   PlayerInfo,
   WriteConfigArgs,
 } from './types';
@@ -42,3 +43,9 @@ export const onGlobalStateChange = (
   cb: (state: GlobalState) => void,
 ): Promise<UnlistenFn> =>
   listen<GlobalState>('handle-global-state-change', (e) => cb(e.payload));
+export const onHotkeyStatus = (
+  cb: (status: HotkeyRegistrationStatus) => void,
+): Promise<UnlistenFn> =>
+  listen<HotkeyRegistrationStatus>('handle-hotkey-status', (e) =>
+    cb(e.payload),
+  );

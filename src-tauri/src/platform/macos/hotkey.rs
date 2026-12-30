@@ -32,6 +32,15 @@
 //!   permissions.
 //! - **Unsupported keys**: `HIToolbox/Events.h` defines `kVK_F1`..`kVK_F20`
 //!   only; `F21`..`F24` have no macOS virtual keycode and are disabled.
+//! - **Enter / NumpadEnter parity**: Windows shares `VK_RETURN` between main
+//!   Enter and Numpad Enter, so `config.json` stores both as `"Enter"`. On
+//!   macOS, `"Enter"` registers both `kVK_Return` (`0x24`) and
+//!   `kVK_ANSI_KeypadEnter` (`0x4C`) on the same slot so either key triggers
+//!   the action.
+//! - **Registration failure feedback**: failures from `RegisterEventHotKey`
+//!   (such as `-9868` on macOS 15.0–15.1 for Option-only combos or `-9878` on
+//!   shortcut conflicts) are emitted to the frontend via `handle-hotkey-status`
+//!   so Settings can explain why a binding failed.
 
 use crate::collector::CollectorMessage;
 use crate::config::LocalStorageConfig;
@@ -45,6 +54,35 @@ const DEFAULT_VIEW_KEY: &str = "F10";
 const MOD_SHIFT: u32 = 1 << 9; // shiftKey
 const MOD_OPTION: u32 = 1 << 11; // optionKey (mapped from `Alt+`)
 const MOD_CONTROL: u32 = 1 << 12; // controlKey (mapped from `Ctrl+`)
+
+/// Carbon virtual keycodes for main Return and Numpad Enter.
+const KVK_RETURN: u32 = 0x24;
+const KVK_ANSI_KEYPAD_ENTER: u32 = 0x4C;
+const ENTER_KEYCODES: [u32; 2] = [KVK_RETURN, KVK_ANSI_KEYPAD_ENTER];
+
+/// Known Carbon `RegisterEventHotKey` error codes (`CarbonEventsCore.h`).
+const EVENT_INTERNAL_ERR: i32 = -9868;
+const EVENT_HOT_KEY_EXISTS_ERR: i32 = -9878;
+const EVENT_HOT_KEY_INVALID_ERR: i32 = -9879;
+const PARAM_ERR: i32 = -50;
+
+/// Registration failure for one hotkey slot, emitted to the frontend via
+/// `handle-hotkey-status`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HotkeySlotError {
+    pub(crate) key: String,
+    pub(crate) status: i32,
+    pub(crate) message: String,
+}
+
+/// Latest macOS global hotkey registration status across both slots.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HotkeyRegistrationStatus {
+    pub(crate) check_nearest_error: Option<HotkeySlotError>,
+    pub(crate) view_nearest_error: Option<HotkeySlotError>,
+}
 
 /// A parsed macOS virtual keycode and Carbon modifier bitmask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,8 +100,14 @@ enum HotkeyAction {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SlotSpec {
     raw: String,
-    combo: Option<KeyCombo>,
+    combos: Vec<KeyCombo>,
     unknown: bool,
+}
+
+impl SlotSpec {
+    fn is_enabled(&self) -> bool {
+        !self.combos.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,9 +132,35 @@ enum DispatchOutcome {
     ChannelClosed,
 }
 
+/// Formats a user-facing Korean explanation for a Carbon `RegisterEventHotKey`
+/// or `InstallEventHandler` `OSStatus` failure.
+fn format_register_error(raw: &str, modifiers: u32, status: i32) -> String {
+    match status {
+        EVENT_INTERNAL_ERR if modifiers == MOD_OPTION || modifiers == (MOD_OPTION | MOD_SHIFT) => {
+            format!(
+                "이 macOS 버전에서는 Option 또는 Option+Shift 단독 조합({raw})을 전역 단축키로 등록할 수 없습니다 (OSStatus {status}). Control을 함께 사용하거나 다른 키로 변경하세요."
+            )
+        }
+        EVENT_INTERNAL_ERR => format!(
+            "macOS에서 단축키({raw}) 등록이 거부되었습니다 (OSStatus {status}). 다른 키나 조합으로 변경하세요."
+        ),
+        EVENT_HOT_KEY_EXISTS_ERR => format!(
+            "단축키({raw})가 이미 다른 앱이나 macOS 시스템에 등록되어 있습니다 (OSStatus {status}). 다른 키로 변경하세요."
+        ),
+        EVENT_HOT_KEY_INVALID_ERR | PARAM_ERR => format!(
+            "macOS에서 사용할 수 없는 단축키({raw})입니다 (OSStatus {status}). 다른 키로 변경하세요."
+        ),
+        _ => format!(
+            "단축키({raw}) 등록에 실패했습니다 (OSStatus {status}). macOS 시스템 단축키나 다른 앱과 충돌할 수 있으니 다른 키로 변경하세요."
+        ),
+    }
+}
+
 /// Parses `Ctrl+Alt+Shift+<key>`, each modifier optional, in that exact order
 /// (matching `platform/windows/hotkey.rs` and `src/lib/logic/hotkey.ts`).
-fn parse(hotkey: &str) -> Option<KeyCombo> {
+/// `"Enter"` expands to both `kVK_Return` (`0x24`) and `kVK_ANSI_KeypadEnter`
+/// (`0x4C`) so either key works just like Windows `VK_RETURN`.
+fn parse(hotkey: &str) -> Option<Vec<KeyCombo>> {
     let mut modifiers = 0u32;
     let mut name = hotkey;
     for (prefix, bit) in [
@@ -103,8 +173,22 @@ fn parse(hotkey: &str) -> Option<KeyCombo> {
             name = rest;
         }
     }
-    let keycode = mac_keycode(name)?;
-    Some(KeyCombo { keycode, modifiers })
+    let keycodes = mac_keycodes(name)?;
+    Some(
+        keycodes
+            .into_iter()
+            .map(|keycode| KeyCombo { keycode, modifiers })
+            .collect(),
+    )
+}
+
+/// Maps a key name from `src/lib/logic/hotkey-keys.json` to one or more macOS
+/// Carbon virtual keycodes (`HIToolbox/Events.h`).
+fn mac_keycodes(name: &str) -> Option<Vec<u32>> {
+    if name == "Enter" {
+        return Some(ENTER_KEYCODES.to_vec());
+    }
+    mac_keycode(name).map(|code| vec![code])
 }
 
 /// Maps a key name from `src/lib/logic/hotkey-keys.json` to a macOS Carbon
@@ -203,8 +287,8 @@ fn mac_keycode(name: &str) -> Option<u32> {
         "PageDown" => 0x79,
         "Space" => 0x31,
         "Tab" => 0x30,
-        "Enter" => 0x24,     // kVK_Return
-        "Backspace" => 0x33, // kVK_Delete
+        "Enter" => KVK_RETURN, // kVK_Return (mac_keycodes adds kVK_ANSI_KeypadEnter)
+        "Backspace" => 0x33,   // kVK_Delete
         "CapsLock" => 0x39,
 
         // Punctuation
@@ -230,19 +314,19 @@ fn resolve_slot(value: &Option<String>, default: &str) -> SlotSpec {
     if raw.is_empty() {
         return SlotSpec {
             raw,
-            combo: None,
+            combos: Vec::new(),
             unknown: false,
         };
     }
     match parse(&raw) {
-        Some(combo) => SlotSpec {
+        Some(combos) => SlotSpec {
             raw,
-            combo: Some(combo),
+            combos,
             unknown: false,
         },
         None => SlotSpec {
             raw,
-            combo: None,
+            combos: Vec::new(),
             unknown: true,
         },
     }
@@ -255,8 +339,8 @@ fn resolve_hotkeys(config: &LocalStorageConfig) -> ResolvedHotkeys {
     let mut view = resolve_slot(&config.view_nearest_key, DEFAULT_VIEW_KEY);
     let mut view_conflict = false;
 
-    if check.combo.is_some() && check.combo == view.combo {
-        view.combo = None;
+    if check.is_enabled() && check.combos == view.combos {
+        view.combos.clear();
         view_conflict = true;
     }
 
@@ -272,17 +356,15 @@ fn should_register_hotkeys(session: Option<&TrackingSession>, frontmost_pid: Opt
     session.is_some_and(|active| frontmost_pid == Some(active.game_pid))
 }
 
-/// Returns true only when every requested (`combo.is_some()`) slot acquired a
+/// Returns true only when every requested combo across both slots acquired a
 /// non-null Carbon `EventHotKeyRef`. Returning false prevents caching
 /// `state.applied` so future focus switches or config saves retry registration.
 fn registration_succeeded(
     resolved: &ResolvedHotkeys,
-    check_registered: bool,
-    view_registered: bool,
+    check_registered: usize,
+    view_registered: usize,
 ) -> bool {
-    let check_ok = resolved.check.combo.is_none() || check_registered;
-    let view_ok = resolved.view.combo.is_none() || view_registered;
-    check_ok && view_ok
+    check_registered == resolved.check.combos.len() && view_registered == resolved.view.combos.len()
 }
 
 fn dispatch_hotkey(
@@ -315,7 +397,7 @@ mod runtime {
     use std::ptr;
     use std::sync::Mutex;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use tauri::AppHandle;
+    use tauri::{AppHandle, Emitter};
 
     type OSStatus = i32;
     type OSType = u32;
@@ -338,8 +420,10 @@ mod runtime {
     const TYPE_EVENT_HOT_KEY_ID: OSType = u32::from_be_bytes(*b"hkid");
 
     const HOTKEY_SIGNATURE: OSType = u32::from_be_bytes(*b"WMHK");
-    const HOTKEY_ID_CHECK: u32 = 1;
-    const HOTKEY_ID_VIEW: u32 = 2;
+    // Each slot reserves 2 consecutive IDs (primary + optional alias such as KeypadEnter).
+    const HOTKEY_ID_CHECK_BASE: u32 = 10;
+    const HOTKEY_ID_VIEW_BASE: u32 = 20;
+    const HOTKEY_IDS_PER_SLOT: u32 = 2;
 
     const OBSERVER_CLASS_NAME: &CStr = c"WumaTrackerWorkspaceObserver";
     const SEL_APP_ACTIVATED: &CStr = c"onWorkspaceAppActivated:";
@@ -444,11 +528,16 @@ mod runtime {
     static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
     static ACTIVE_SESSION: Mutex<Option<ActiveSession>> = Mutex::new(None);
     static DESIRED_HOTKEYS: Mutex<Option<ResolvedHotkeys>> = Mutex::new(None);
+    static APP_HANDLE: Mutex<Option<AppHandle>> = Mutex::new(None);
+    static LAST_STATUS: Mutex<HotkeyRegistrationStatus> = Mutex::new(HotkeyRegistrationStatus {
+        check_nearest_error: None,
+        view_nearest_error: None,
+    });
 
     struct CarbonState {
         handler: EventHandlerRef,
-        check_ref: EventHotKeyRef,
-        view_ref: EventHotKeyRef,
+        check_refs: Vec<EventHotKeyRef>,
+        view_refs: Vec<EventHotKeyRef>,
         applied: Option<ResolvedHotkeys>,
         workspace_observer: *mut c_void,
     }
@@ -457,8 +546,8 @@ mod runtime {
         fn default() -> Self {
             Self {
                 handler: ptr::null_mut(),
-                check_ref: ptr::null_mut(),
-                view_ref: ptr::null_mut(),
+                check_refs: Vec::new(),
+                view_refs: Vec::new(),
                 applied: None,
                 workspace_observer: ptr::null_mut(),
             }
@@ -571,6 +660,45 @@ mod runtime {
         DESIRED_HOTKEYS.lock().ok().and_then(|guard| guard.clone())
     }
 
+    fn set_app_handle(app_handle: &AppHandle) {
+        if let Ok(mut guard) = APP_HANDLE.lock() {
+            *guard = Some(app_handle.clone());
+        }
+    }
+
+    fn current_app_handle() -> Option<AppHandle> {
+        APP_HANDLE.lock().ok().and_then(|guard| guard.clone())
+    }
+
+    fn update_and_emit_status(next: HotkeyRegistrationStatus, force_emit: bool) {
+        let changed = if let Ok(mut guard) = LAST_STATUS.lock() {
+            let changed = *guard != next;
+            *guard = next.clone();
+            changed
+        } else {
+            true
+        };
+        if (changed || force_emit)
+            && let Some(app_handle) = current_app_handle()
+            && let Err(e) = app_handle.emit(crate::events::EVENT_HOTKEY_STATUS, next)
+        {
+            log::warn!("Hotkey(macOS): failed to emit registration status: {}", e);
+        }
+    }
+
+    /// Re-emits the latest hotkey registration status to the frontend (e.g. on
+    /// startup config fetch or when re-opening the window from the tray).
+    pub(crate) fn emit_current_status(app_handle: &AppHandle) {
+        let status = LAST_STATUS
+            .lock()
+            .ok()
+            .map(|guard| guard.clone())
+            .unwrap_or_default();
+        if let Err(e) = app_handle.emit(crate::events::EVENT_HOTKEY_STATUS, status) {
+            log::warn!("Hotkey(macOS): failed to emit current status: {}", e);
+        }
+    }
+
     unsafe extern "C" fn on_workspace_app_activated(
         _this: *mut c_void,
         _cmd: *mut c_void,
@@ -579,7 +707,7 @@ mod runtime {
         let _ = std::panic::catch_unwind(|| {
             let _pool = AutoreleasePool::new();
             let activated_pid = unsafe { notification_app_pid(notification) };
-            reconcile_on_main_thread(activated_pid.or_else(frontmost_pid), false);
+            reconcile_on_main_thread(activated_pid.or_else(frontmost_pid), false, false);
         });
     }
 
@@ -594,7 +722,7 @@ mod runtime {
             if let Some(session) = current_session()
                 && deactivated_pid == Some(session.game_pid)
             {
-                reconcile_on_main_thread(None, false);
+                reconcile_on_main_thread(None, false, false);
             }
         });
     }
@@ -760,8 +888,16 @@ mod runtime {
                 return EVENT_NOT_HANDLED_ERR;
             }
             let action = match hk_id.id {
-                HOTKEY_ID_CHECK => HotkeyAction::CheckNearest,
-                HOTKEY_ID_VIEW => HotkeyAction::ViewNearest,
+                id if (HOTKEY_ID_CHECK_BASE..HOTKEY_ID_CHECK_BASE + HOTKEY_IDS_PER_SLOT)
+                    .contains(&id) =>
+                {
+                    HotkeyAction::CheckNearest
+                }
+                id if (HOTKEY_ID_VIEW_BASE..HOTKEY_ID_VIEW_BASE + HOTKEY_IDS_PER_SLOT)
+                    .contains(&id) =>
+                {
+                    HotkeyAction::ViewNearest
+                }
                 _ => return EVENT_NOT_HANDLED_ERR,
             };
 
@@ -809,9 +945,9 @@ mod runtime {
         result.unwrap_or(EVENT_NOT_HANDLED_ERR)
     }
 
-    fn ensure_handler(state: &mut CarbonState) -> bool {
+    fn ensure_handler(state: &mut CarbonState) -> Result<(), OSStatus> {
         if !state.handler.is_null() {
-            return true;
+            return Ok(());
         }
         let spec = EventTypeSpec {
             event_class: K_EVENT_CLASS_KEYBOARD,
@@ -829,23 +965,34 @@ mod runtime {
         };
         if status == NO_ERR && !state.handler.is_null() {
             log::info!("Hotkey(macOS): installed Carbon application event handler.");
-            true
+            Ok(())
         } else {
             state.handler = ptr::null_mut();
+            let err = if status == NO_ERR {
+                EVENT_INTERNAL_ERR
+            } else {
+                status
+            };
             log::error!(
                 "Hotkey(macOS): failed to install Carbon event handler (OSStatus={}).",
-                status
+                err
             );
-            false
+            Err(err)
         }
     }
 
-    fn unregister_slot(slot_ref: &mut EventHotKeyRef, label: &str) {
-        if !slot_ref.is_null() {
-            let status = unsafe { UnregisterEventHotKey(*slot_ref) };
-            *slot_ref = ptr::null_mut();
+    fn unregister_slot(slot_refs: &mut Vec<EventHotKeyRef>, label: &str, is_probe: bool) {
+        for hk_ref in slot_refs.drain(..) {
+            if hk_ref.is_null() {
+                continue;
+            }
+            let status = unsafe { UnregisterEventHotKey(hk_ref) };
             if status == NO_ERR {
-                log::info!("Hotkey(macOS): unregistered {}.", label);
+                if is_probe {
+                    log::debug!("Hotkey(macOS): unregistered {}.", label);
+                } else {
+                    log::info!("Hotkey(macOS): unregistered {}.", label);
+                }
             } else {
                 log::warn!(
                     "Hotkey(macOS): UnregisterEventHotKey failed for {} (OSStatus={}).",
@@ -858,66 +1005,147 @@ mod runtime {
 
     fn register_slot(
         slot: &SlotSpec,
-        id: u32,
+        base_id: u32,
         label: &str,
-        out_ref: &mut EventHotKeyRef,
+        out_refs: &mut Vec<EventHotKeyRef>,
         conflict: bool,
-    ) {
+        handler_error: Option<OSStatus>,
+        is_probe: bool,
+    ) -> Option<HotkeySlotError> {
         if conflict {
-            log::warn!(
-                "Hotkey(macOS): {}={:?} duplicates checkNearestKey, skipped.",
-                label,
-                slot.raw
-            );
-            return;
+            if !is_probe {
+                log::warn!(
+                    "Hotkey(macOS): {}={:?} duplicates checkNearestKey, skipped.",
+                    label,
+                    slot.raw
+                );
+            }
+            return None;
         }
         if slot.unknown {
-            log::warn!(
-                "Hotkey(macOS): unknown {} {:?}, switched off.",
-                label,
-                slot.raw
-            );
-            return;
+            if !is_probe {
+                log::warn!(
+                    "Hotkey(macOS): unknown {} {:?}, switched off.",
+                    label,
+                    slot.raw
+                );
+            }
+            return None;
         }
-        let Some(combo) = slot.combo else {
-            log::info!("Hotkey(macOS): {} disabled.", label);
-            return;
-        };
+        if slot.combos.is_empty() {
+            if !is_probe {
+                log::info!("Hotkey(macOS): {} disabled.", label);
+            }
+            return None;
+        }
+        if let Some(status) = handler_error {
+            let modifiers = slot.combos.first().map_or(0, |c| c.modifiers);
+            return Some(HotkeySlotError {
+                key: slot.raw.clone(),
+                status,
+                message: format_register_error(&slot.raw, modifiers, status),
+            });
+        }
 
-        let hk_id = EventHotKeyID {
-            signature: HOTKEY_SIGNATURE,
-            id,
-        };
-        let status = unsafe {
-            RegisterEventHotKey(
-                combo.keycode,
-                combo.modifiers,
-                hk_id,
-                GetApplicationEventTarget(),
-                0,
-                out_ref,
-            )
-        };
-        if status == NO_ERR && !out_ref.is_null() {
-            log::info!(
-                "Hotkey(macOS): registered {}={:?} (keycode=0x{:02X}, modifiers=0x{:X}).",
-                label,
-                slot.raw,
-                combo.keycode,
-                combo.modifiers
-            );
-        } else {
-            *out_ref = ptr::null_mut();
-            log::warn!(
-                "Hotkey(macOS): failed to register {}={:?} (OSStatus={}). If macOS system shortcut conflicts, change it in Settings.",
-                label,
-                slot.raw,
-                status
-            );
+        let mut first_error: Option<HotkeySlotError> = None;
+        for (idx, combo) in slot.combos.iter().enumerate() {
+            let hk_id = EventHotKeyID {
+                signature: HOTKEY_SIGNATURE,
+                id: base_id + idx as u32,
+            };
+            let mut hk_ref: EventHotKeyRef = ptr::null_mut();
+            let status = unsafe {
+                RegisterEventHotKey(
+                    combo.keycode,
+                    combo.modifiers,
+                    hk_id,
+                    GetApplicationEventTarget(),
+                    0,
+                    &mut hk_ref,
+                )
+            };
+            if status == NO_ERR && !hk_ref.is_null() {
+                out_refs.push(hk_ref);
+                if is_probe {
+                    log::debug!(
+                        "Hotkey(macOS): probed {}={:?} ok (keycode=0x{:02X}, modifiers=0x{:X}).",
+                        label,
+                        slot.raw,
+                        combo.keycode,
+                        combo.modifiers
+                    );
+                } else {
+                    log::info!(
+                        "Hotkey(macOS): registered {}={:?} (keycode=0x{:02X}, modifiers=0x{:X}).",
+                        label,
+                        slot.raw,
+                        combo.keycode,
+                        combo.modifiers
+                    );
+                }
+            } else {
+                let err_status = if status == NO_ERR {
+                    EVENT_INTERNAL_ERR
+                } else {
+                    status
+                };
+                log::warn!(
+                    "Hotkey(macOS): failed to register {}={:?} (keycode=0x{:02X}, modifiers=0x{:X}, OSStatus={}). If macOS system shortcut conflicts, change it in Settings.",
+                    label,
+                    slot.raw,
+                    combo.keycode,
+                    combo.modifiers,
+                    err_status
+                );
+                if first_error.is_none() {
+                    first_error = Some(HotkeySlotError {
+                        key: slot.raw.clone(),
+                        status: err_status,
+                        message: format_register_error(&slot.raw, combo.modifiers, err_status),
+                    });
+                }
+            }
+        }
+        first_error
+    }
+
+    /// Briefly registers and immediately unregisters each configured slot so
+    /// Settings can report `RegisterEventHotKey` failures right when config is
+    /// saved, even while the game is not attached or frontmost.
+    pub(super) fn probe_resolved(resolved: &ResolvedHotkeys) -> HotkeyRegistrationStatus {
+        let mut check_refs = Vec::new();
+        let mut view_refs = Vec::new();
+        let check_nearest_error = register_slot(
+            &resolved.check,
+            HOTKEY_ID_CHECK_BASE,
+            "checkNearestKey(probe)",
+            &mut check_refs,
+            false,
+            None,
+            true,
+        );
+        let view_nearest_error = register_slot(
+            &resolved.view,
+            HOTKEY_ID_VIEW_BASE,
+            "viewNearestKey(probe)",
+            &mut view_refs,
+            resolved.view_conflict,
+            None,
+            true,
+        );
+        unregister_slot(&mut check_refs, "checkNearestKey(probe)", true);
+        unregister_slot(&mut view_refs, "viewNearestKey(probe)", true);
+        HotkeyRegistrationStatus {
+            check_nearest_error,
+            view_nearest_error,
         }
     }
 
-    fn reconcile_on_main_thread(frontmost: Option<i32>, install_observer: bool) {
+    fn reconcile_on_main_thread(
+        frontmost: Option<i32>,
+        install_observer: bool,
+        probe_if_inactive: bool,
+    ) {
         let session = current_session();
         let desired = current_desired();
 
@@ -931,59 +1159,82 @@ mod runtime {
                 ensure_workspace_observer(&mut state);
             }
 
-            let Some(resolved) =
-                desired.filter(|_| should_register_hotkeys(session.as_ref(), frontmost))
-            else {
-                unregister_slot(&mut state.check_ref, "checkNearestKey");
-                unregister_slot(&mut state.view_ref, "viewNearestKey");
+            if !should_register_hotkeys(session.as_ref(), frontmost) {
+                unregister_slot(&mut state.check_refs, "checkNearestKey", false);
+                unregister_slot(&mut state.view_refs, "viewNearestKey", false);
+                state.applied = None;
+                if probe_if_inactive && let Some(resolved) = desired.as_ref() {
+                    let status = probe_resolved(resolved);
+                    update_and_emit_status(status, true);
+                }
+                return;
+            }
+
+            let Some(resolved) = desired else {
+                unregister_slot(&mut state.check_refs, "checkNearestKey", false);
+                unregister_slot(&mut state.view_refs, "viewNearestKey", false);
                 state.applied = None;
                 return;
             };
 
-            let needs_handler = resolved.check.combo.is_some() || resolved.view.combo.is_some();
+            let needs_handler = resolved.check.is_enabled() || resolved.view.is_enabled();
             if state.applied.as_ref() == Some(&resolved)
                 && (!needs_handler || !state.handler.is_null())
             {
-                return;
-            }
-            if needs_handler && !ensure_handler(&mut state) {
-                state.applied = None;
+                if probe_if_inactive {
+                    update_and_emit_status(HotkeyRegistrationStatus::default(), true);
+                }
                 return;
             }
 
-            unregister_slot(&mut state.check_ref, "checkNearestKey");
-            unregister_slot(&mut state.view_ref, "viewNearestKey");
+            unregister_slot(&mut state.check_refs, "checkNearestKey", false);
+            unregister_slot(&mut state.view_refs, "viewNearestKey", false);
 
-            let mut check_ref = ptr::null_mut();
-            let mut view_ref = ptr::null_mut();
-            register_slot(
+            let handler_error = if needs_handler {
+                ensure_handler(&mut state).err()
+            } else {
+                None
+            };
+
+            let mut check_refs = Vec::new();
+            let mut view_refs = Vec::new();
+            let check_nearest_error = register_slot(
                 &resolved.check,
-                HOTKEY_ID_CHECK,
+                HOTKEY_ID_CHECK_BASE,
                 "checkNearestKey",
-                &mut check_ref,
+                &mut check_refs,
+                false,
+                handler_error,
                 false,
             );
-            register_slot(
+            let view_nearest_error = register_slot(
                 &resolved.view,
-                HOTKEY_ID_VIEW,
+                HOTKEY_ID_VIEW_BASE,
                 "viewNearestKey",
-                &mut view_ref,
+                &mut view_refs,
                 resolved.view_conflict,
+                handler_error,
+                false,
             );
-            state.check_ref = check_ref;
-            state.view_ref = view_ref;
-            state.applied =
-                if registration_succeeded(&resolved, !check_ref.is_null(), !view_ref.is_null()) {
-                    Some(resolved)
-                } else {
-                    None
-                };
+            state.check_refs = check_refs;
+            state.view_refs = view_refs;
+            let ok =
+                registration_succeeded(&resolved, state.check_refs.len(), state.view_refs.len());
+            state.applied = if ok { Some(resolved) } else { None };
+            update_and_emit_status(
+                HotkeyRegistrationStatus {
+                    check_nearest_error,
+                    view_nearest_error,
+                },
+                probe_if_inactive,
+            );
         });
     }
 
-    fn schedule_reconcile(app_handle: &AppHandle, install_observer: bool) {
+    fn schedule_reconcile(app_handle: &AppHandle, install_observer: bool, probe_if_inactive: bool) {
+        set_app_handle(app_handle);
         if let Err(e) = app_handle.run_on_main_thread(move || {
-            reconcile_on_main_thread(frontmost_pid(), install_observer);
+            reconcile_on_main_thread(frontmost_pid(), install_observer, probe_if_inactive);
         }) {
             log::warn!(
                 "Hotkey(macOS): failed to schedule hotkey reconciliation on main thread: {}",
@@ -993,15 +1244,15 @@ mod runtime {
     }
 
     /// Updates desired hotkey bindings and reconciles Carbon registration on the
-    /// macOS main thread. Hotkeys are only actually registered if a game is
-    /// currently attached and frontmost; otherwise only the desired config is
-    /// stored for the next game focus event.
+    /// macOS main thread. Hotkeys are only kept registered while a game is
+    /// currently attached and frontmost; otherwise a brief dry-run probe runs so
+    /// Settings immediately shows any registration failure.
     pub(crate) fn apply_config(app_handle: &AppHandle, config: &LocalStorageConfig) {
         let resolved = resolve_hotkeys(config);
         if let Ok(mut guard) = DESIRED_HOTKEYS.lock() {
             *guard = Some(resolved);
         }
-        schedule_reconcile(app_handle, true);
+        schedule_reconcile(app_handle, true, true);
     }
 
     /// Records the active game tracking session, ensures the NSWorkspace focus
@@ -1013,7 +1264,7 @@ mod runtime {
         tx: mpsc::Sender<CollectorMessage>,
     ) -> u64 {
         let id = record_active_session(game_pid, tx);
-        schedule_reconcile(app_handle, true);
+        schedule_reconcile(app_handle, true, false);
         id
     }
 
@@ -1021,7 +1272,7 @@ mod runtime {
     /// one, immediately unregistering any Carbon hotkeys on the main thread.
     pub(crate) fn clear_active_session(app_handle: &AppHandle, session_id: u64) {
         if remove_active_session(session_id) {
-            schedule_reconcile(app_handle, false);
+            schedule_reconcile(app_handle, false, false);
         }
     }
 
@@ -1035,10 +1286,16 @@ mod runtime {
         if let Ok(mut guard) = DESIRED_HOTKEYS.lock() {
             *guard = None;
         }
+        if let Ok(mut guard) = APP_HANDLE.lock() {
+            *guard = None;
+        }
+        if let Ok(mut guard) = LAST_STATUS.lock() {
+            *guard = HotkeyRegistrationStatus::default();
+        }
         CARBON_STATE.with(|cell| {
             let mut state = cell.borrow_mut();
-            unregister_slot(&mut state.check_ref, "checkNearestKey");
-            unregister_slot(&mut state.view_ref, "viewNearestKey");
+            unregister_slot(&mut state.check_refs, "checkNearestKey", false);
+            unregister_slot(&mut state.view_refs, "viewNearestKey", false);
             if !state.handler.is_null() {
                 let status = unsafe { RemoveEventHandler(state.handler) };
                 state.handler = ptr::null_mut();
@@ -1071,7 +1328,9 @@ mod runtime {
 }
 
 #[cfg(target_os = "macos")]
-pub(crate) use runtime::{apply_config, clear_active_session, set_active_session, shutdown};
+pub(crate) use runtime::{
+    apply_config, clear_active_session, emit_current_status, set_active_session, shutdown,
+};
 
 #[cfg(test)]
 mod tests {
@@ -1082,64 +1341,98 @@ mod tests {
 
     #[test]
     fn parse_defaults_and_combinations() {
-        let f1 = parse("F1").unwrap();
-        assert_eq!(f1.keycode, 0x7A);
-        assert_eq!(f1.modifiers, 0);
+        assert_eq!(
+            parse("F1"),
+            Some(vec![KeyCombo {
+                keycode: 0x7A,
+                modifiers: 0
+            }])
+        );
         assert_eq!(
             parse("F9"),
-            Some(KeyCombo {
+            Some(vec![KeyCombo {
                 keycode: 0x65,
                 modifiers: 0
-            })
+            }])
         );
         assert_eq!(
             parse("F10"),
-            Some(KeyCombo {
+            Some(vec![KeyCombo {
                 keycode: 0x6D,
                 modifiers: 0
-            })
+            }])
         );
         assert_eq!(
             parse("F12"),
-            Some(KeyCombo {
+            Some(vec![KeyCombo {
                 keycode: 0x6F,
                 modifiers: 0
-            })
+            }])
         );
         assert_eq!(
             parse("Q"),
-            Some(KeyCombo {
+            Some(vec![KeyCombo {
                 keycode: 0x0C,
                 modifiers: 0
-            })
+            }])
         );
         assert_eq!(
             parse("Ctrl+Alt+Shift+Q"),
-            Some(KeyCombo {
+            Some(vec![KeyCombo {
                 keycode: 0x0C,
                 modifiers: MOD_CONTROL | MOD_OPTION | MOD_SHIFT
-            })
+            }])
         );
         assert_eq!(
             parse("Alt+F9"),
-            Some(KeyCombo {
+            Some(vec![KeyCombo {
                 keycode: 0x65,
                 modifiers: MOD_OPTION
-            })
+            }])
         );
         assert_eq!(
             parse("Shift+-"),
-            Some(KeyCombo {
+            Some(vec![KeyCombo {
                 keycode: 0x1B,
                 modifiers: MOD_SHIFT
-            })
+            }])
         );
         assert_eq!(
             parse("Ctrl+Num+"),
-            Some(KeyCombo {
+            Some(vec![KeyCombo {
                 keycode: 0x45,
                 modifiers: MOD_CONTROL
-            })
+            }])
+        );
+    }
+
+    #[test]
+    fn parse_enter_binds_both_return_and_keypad_enter() {
+        assert_eq!(
+            parse("Enter"),
+            Some(vec![
+                KeyCombo {
+                    keycode: KVK_RETURN,
+                    modifiers: 0
+                },
+                KeyCombo {
+                    keycode: KVK_ANSI_KEYPAD_ENTER,
+                    modifiers: 0
+                },
+            ])
+        );
+        assert_eq!(
+            parse("Ctrl+Shift+Enter"),
+            Some(vec![
+                KeyCombo {
+                    keycode: KVK_RETURN,
+                    modifiers: MOD_CONTROL | MOD_SHIFT
+                },
+                KeyCombo {
+                    keycode: KVK_ANSI_KEYPAD_ENTER,
+                    modifiers: MOD_CONTROL | MOD_SHIFT
+                },
+            ])
         );
     }
 
@@ -1174,17 +1467,26 @@ mod tests {
 
         for entry in entries {
             if unsupported.contains(entry.name.as_str()) {
-                assert_eq!(mac_keycode(&entry.name), None, "{}", entry.name);
+                assert_eq!(mac_keycodes(&entry.name), None, "{}", entry.name);
                 continue;
             }
-            let code = mac_keycode(&entry.name)
+            let codes = mac_keycodes(&entry.name)
                 .unwrap_or_else(|| panic!("missing macOS keycode for {:?}", entry.name));
             assert!(
-                seen_keycodes.insert(code),
-                "duplicate macOS keycode 0x{code:02X} for {:?}",
+                !codes.is_empty(),
+                "empty macOS keycodes for {:?}",
                 entry.name
             );
+            for code in codes {
+                assert!(
+                    seen_keycodes.insert(code),
+                    "duplicate macOS keycode 0x{code:02X} for {:?}",
+                    entry.name
+                );
+            }
         }
+        assert!(seen_keycodes.contains(&KVK_RETURN));
+        assert!(seen_keycodes.contains(&KVK_ANSI_KEYPAD_ENTER));
     }
 
     #[test]
@@ -1193,8 +1495,8 @@ mod tests {
         let resolved = resolve_hotkeys(&config);
         assert_eq!(resolved.check.raw, "F9");
         assert_eq!(resolved.view.raw, "F10");
-        assert_eq!(resolved.check.combo, parse("F9"));
-        assert_eq!(resolved.view.combo, parse("F10"));
+        assert_eq!(resolved.check.combos, parse("F9").unwrap());
+        assert_eq!(resolved.view.combos, parse("F10").unwrap());
         assert!(!resolved.view_conflict);
         assert!(!resolved.check.unknown);
         assert!(!resolved.view.unknown);
@@ -1203,15 +1505,15 @@ mod tests {
         let resolved = resolve_hotkeys(&config);
         assert_eq!(resolved.check.raw, "F9");
         assert_eq!(resolved.view.raw, "");
-        assert_eq!(resolved.check.combo, parse("F9"));
-        assert_eq!(resolved.view.combo, None);
+        assert_eq!(resolved.check.combos, parse("F9").unwrap());
+        assert!(resolved.view.combos.is_empty());
         assert!(!resolved.view.unknown);
         assert!(!resolved.view_conflict);
 
         config.check_nearest_key = Some("nonsense".into());
         let resolved = resolve_hotkeys(&config);
         assert_eq!(resolved.check.raw, "nonsense");
-        assert_eq!(resolved.check.combo, None);
+        assert!(resolved.check.combos.is_empty());
         assert!(resolved.check.unknown);
     }
 
@@ -1225,8 +1527,8 @@ mod tests {
         let resolved = resolve_hotkeys(&config);
         assert_eq!(resolved.check.raw, "F9");
         assert_eq!(resolved.view.raw, "F9");
-        assert_eq!(resolved.check.combo, parse("F9"));
-        assert_eq!(resolved.view.combo, None);
+        assert_eq!(resolved.check.combos, parse("F9").unwrap());
+        assert!(resolved.view.combos.is_empty());
         assert!(resolved.view_conflict);
 
         let distinct = LocalStorageConfig {
@@ -1235,8 +1537,8 @@ mod tests {
             ..Default::default()
         };
         let resolved = resolve_hotkeys(&distinct);
-        assert_eq!(resolved.check.combo, parse("F9"));
-        assert_eq!(resolved.view.combo, parse("Ctrl+F9"));
+        assert_eq!(resolved.check.combos, parse("F9").unwrap());
+        assert_eq!(resolved.view.combos, parse("Ctrl+F9").unwrap());
         assert!(!resolved.view_conflict);
     }
 
@@ -1255,33 +1557,89 @@ mod tests {
     #[test]
     fn registration_cache_requires_every_requested_slot() {
         let both = resolve_hotkeys(&LocalStorageConfig::default());
-        assert!(registration_succeeded(&both, true, true));
-        assert!(!registration_succeeded(&both, true, false));
-        assert!(!registration_succeeded(&both, false, true));
-        assert!(!registration_succeeded(&both, false, false));
+        assert!(registration_succeeded(&both, 1, 1));
+        assert!(!registration_succeeded(&both, 1, 0));
+        assert!(!registration_succeeded(&both, 0, 1));
+        assert!(!registration_succeeded(&both, 0, 0));
+
+        let with_enter = resolve_hotkeys(&LocalStorageConfig {
+            check_nearest_key: Some("Enter".into()),
+            view_nearest_key: Some("F10".into()),
+            ..Default::default()
+        });
+        assert!(registration_succeeded(&with_enter, 2, 1));
+        assert!(!registration_succeeded(&with_enter, 1, 1));
+        assert!(!registration_succeeded(&with_enter, 2, 0));
 
         let check_only = resolve_hotkeys(&LocalStorageConfig {
             check_nearest_key: Some("F9".into()),
             view_nearest_key: Some("".into()),
             ..Default::default()
         });
-        assert!(registration_succeeded(&check_only, true, false));
-        assert!(!registration_succeeded(&check_only, false, false));
+        assert!(registration_succeeded(&check_only, 1, 0));
+        assert!(!registration_succeeded(&check_only, 0, 0));
 
         let duplicate = resolve_hotkeys(&LocalStorageConfig {
             check_nearest_key: Some("F9".into()),
             view_nearest_key: Some("F9".into()),
             ..Default::default()
         });
-        assert!(registration_succeeded(&duplicate, true, false));
-        assert!(!registration_succeeded(&duplicate, false, false));
+        assert!(registration_succeeded(&duplicate, 1, 0));
+        assert!(!registration_succeeded(&duplicate, 0, 0));
 
         let disabled = resolve_hotkeys(&LocalStorageConfig {
             check_nearest_key: Some("".into()),
             view_nearest_key: Some("".into()),
             ..Default::default()
         });
-        assert!(registration_succeeded(&disabled, false, false));
+        assert!(registration_succeeded(&disabled, 0, 0));
+    }
+
+    #[test]
+    fn format_register_error_covers_known_and_unknown_osstatus() {
+        let opt_only = format_register_error("Alt+Q", MOD_OPTION, EVENT_INTERNAL_ERR);
+        assert!(opt_only.contains("Option") && opt_only.contains("-9868"));
+
+        let opt_shift =
+            format_register_error("Alt+Shift+Q", MOD_OPTION | MOD_SHIFT, EVENT_INTERNAL_ERR);
+        assert!(opt_shift.contains("Option") && opt_shift.contains("-9868"));
+
+        let other_internal = format_register_error("Ctrl+Q", MOD_CONTROL, EVENT_INTERNAL_ERR);
+        assert!(!other_internal.contains("Option") && other_internal.contains("-9868"));
+
+        let exists = format_register_error("F9", 0, EVENT_HOT_KEY_EXISTS_ERR);
+        assert!(exists.contains("-9878"));
+
+        let invalid = format_register_error("F9", 0, EVENT_HOT_KEY_INVALID_ERR);
+        assert!(invalid.contains("-9879"));
+
+        let param = format_register_error("F9", 0, PARAM_ERR);
+        assert!(param.contains("-50"));
+
+        let unknown = format_register_error("F9", 0, -12345);
+        assert!(unknown.contains("-12345"));
+    }
+
+    #[test]
+    fn hotkey_registration_status_serializes_camel_case() {
+        let empty = HotkeyRegistrationStatus::default();
+        assert_eq!(
+            serde_json::to_string(&empty).unwrap(),
+            r#"{"checkNearestError":null,"viewNearestError":null}"#
+        );
+
+        let with_err = HotkeyRegistrationStatus {
+            check_nearest_error: Some(HotkeySlotError {
+                key: "Alt+Q".into(),
+                status: EVENT_INTERNAL_ERR,
+                message: "err".into(),
+            }),
+            view_nearest_error: None,
+        };
+        assert_eq!(
+            serde_json::to_string(&with_err).unwrap(),
+            r#"{"checkNearestError":{"key":"Alt+Q","status":-9868,"message":"err"},"viewNearestError":null}"#
+        );
     }
 
     #[test]
@@ -1367,5 +1725,19 @@ mod tests {
     #[test]
     fn workspace_observer_installs_and_removes_cleanly() {
         assert!(runtime::exercise_workspace_observer_lifecycle());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn probe_enter_registers_both_return_and_keypad_enter_cleanly() {
+        let resolved = resolve_hotkeys(&LocalStorageConfig {
+            check_nearest_key: Some("Enter".into()),
+            view_nearest_key: Some("".into()),
+            ..Default::default()
+        });
+        assert_eq!(resolved.check.combos.len(), 2);
+        let status = runtime::probe_resolved(&resolved);
+        assert_eq!(status.check_nearest_error, None);
+        assert_eq!(status.view_nearest_error, None);
     }
 }

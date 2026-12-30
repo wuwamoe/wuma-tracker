@@ -3,7 +3,11 @@
 import toast from 'svelte-5-french-toast';
 import { getVersion } from '@tauri-apps/api/app';
 import * as api from '$lib/tauri/api';
-import type { GlobalState, PlayerInfo } from '$lib/tauri/types';
+import type {
+  GlobalState,
+  HotkeyRegistrationStatus,
+  PlayerInfo,
+} from '$lib/tauri/types';
 import { checkUpdates } from '$lib/updater';
 import { loadConfig } from './config.svelte';
 
@@ -14,6 +18,10 @@ class Tracker {
   });
   location = $state<PlayerInfo>();
   appVersion = $state('');
+  hotkeyStatus = $state<HotkeyRegistrationStatus>({
+    checkNearestError: null,
+    viewNearestError: null,
+  });
 }
 
 export const tracker = new Tracker();
@@ -55,6 +63,12 @@ export const errorBanner = new ErrorBanner();
  * event subscriptions, in that order. Returns the cleanup.
  */
 export function initTracker() {
+  // Register hotkey status listener before loadConfig() so macOS startup
+  // replay from channel_get_config is never missed.
+  const unlistenHotkeyStatus = api.onHotkeyStatus((status) => {
+    tracker.hotkeyStatus = status;
+  });
+
   // 업데이트 확인
   checkUpdates();
 
@@ -107,5 +121,6 @@ export function initTracker() {
     unlistenError.then((f) => f());
     unlistenServerState.then((f) => f());
     unlistenToastError.then((f) => f());
+    unlistenHotkeyStatus.then((f) => f());
   };
 }

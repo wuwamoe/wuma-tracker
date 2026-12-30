@@ -29,6 +29,8 @@ pub(crate) fn build_tray(app: &App) -> tauri::Result<()> {
                 TRAY_ID_SHOW => {
                     window.show().unwrap();
                     window.set_focus().unwrap();
+                    #[cfg(target_os = "macos")]
+                    crate::platform::macos::hotkey::emit_current_status(app);
                 }
                 _ => {}
             }
@@ -55,6 +57,8 @@ pub(crate) fn show_main_window(app: &AppHandle) {
         let _ = window.show();
         let _ = window.set_focus();
     }
+    #[cfg(target_os = "macos")]
+    crate::platform::macos::hotkey::emit_current_status(app);
 }
 
 /// Closing the window hides it; the app keeps tracking from the tray.
