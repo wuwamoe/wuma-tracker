@@ -8,6 +8,9 @@
 //!
 //! 리포트에는 로그, IP, 방 코드, 사용자 경로를 넣지 않는다 — 공개 게시판에
 //! 그대로 붙여넣는 용도다.
+//!
+//! The report ends with the app's latest `metrics` numbers (metrics.rs,
+//! WUMA-143): CPU, memory, handles, poll timing and peer counts only.
 
 use std::path::Path;
 
@@ -70,8 +73,11 @@ pub fn run(app_version: &str) -> DoctorReport {
     let ok = verdict.is_none();
     let verdict = verdict.unwrap_or_else(|| "드라이버가 정상 동작 중입니다.".to_string());
 
-    let report_text = render_report(app_version, ok, &verdict, &steps, &fixed, &blockers);
+    let mut report_text = render_report(app_version, ok, &verdict, &steps, &fixed, &blockers);
     log::info!("드라이버 진단 결과:\n{}", report_text);
+    // The latest `metrics` line and the slowest poll since start (WUMA-143):
+    // numbers only, already in the log, so nothing private is added.
+    report_text.push_str(&crate::metrics::report_section());
 
     DoctorReport {
         ok,

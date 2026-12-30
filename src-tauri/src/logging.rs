@@ -42,3 +42,50 @@ pub(crate) fn init_logger() {
         .start()
         .expect("logger init failed");
 }
+
+/// Lets a repeating warning through at most once per `every`, the same way
+/// the collector limits its transient error (5 s).
+pub(crate) struct LogLimiter {
+    every: std::time::Duration,
+    last: Option<std::time::Instant>,
+}
+
+impl LogLimiter {
+    pub(crate) fn new(every: std::time::Duration) -> Self {
+        Self { every, last: None }
+    }
+
+    /// True if the caller should log now.
+    pub(crate) fn allow(&mut self) -> bool {
+        self.allow_at(std::time::Instant::now())
+    }
+
+    fn allow_at(&mut self, now: std::time::Instant) -> bool {
+        let allowed = self
+            .last
+            .is_none_or(|last| now.duration_since(last) >= self.every);
+        if allowed {
+            self.last = Some(now);
+        }
+        allowed
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn limiter_allows_once_per_period() {
+        let mut limiter = LogLimiter::new(Duration::from_secs(5));
+        let start = Instant::now();
+        assert!(limiter.allow_at(start));
+        assert!(!limiter.allow_at(start + Duration::from_millis(100)));
+        assert!(!limiter.allow_at(start + Duration::from_millis(4_999)));
+        assert!(limiter.allow_at(start + Duration::from_secs(5)));
+        // The period restarts at the last allowed call.
+        assert!(!limiter.allow_at(start + Duration::from_secs(9)));
+        assert!(limiter.allow_at(start + Duration::from_secs(10)));
+    }
+}

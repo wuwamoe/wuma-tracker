@@ -64,6 +64,7 @@ impl SignalingHandler {
             "Successfully connected to external signaling server: {}",
             url
         );
+        crate::metrics::relay_connected();
 
         let (ws_sender, mut ws_receiver) = ws_stream.split();
         let (unbounded_tx, unbounded_rx) = futures_mpsc::unbounded();

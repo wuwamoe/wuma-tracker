@@ -7,6 +7,7 @@ mod contract_tests;
 mod events;
 mod game_launcher;
 mod logging;
+mod metrics;
 mod peer_manager;
 mod platform;
 mod protocol;
@@ -69,6 +70,9 @@ pub async fn run() {
 
             // GlobalState 변경을 감지해 프론트엔드로 emit하는 백그라운드 태스크
             app_state::spawn_state_emitter(app.handle());
+
+            // One `metrics ...` log line every 60 s (WUMA-143).
+            metrics::spawn_reporter();
 
             let handle = app.handle().clone();
             tokio::spawn(async move {

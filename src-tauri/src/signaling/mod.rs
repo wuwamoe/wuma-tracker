@@ -14,9 +14,11 @@ pub(crate) mod room_code;
 use external::ExternalSession;
 pub(crate) use external::{MAX_RECONNECT_ATTEMPTS, concourse_url, room_code_from_url};
 
+use crate::logging::LogLimiter;
 use crate::protocol::{RtcSignal, SignalPacket};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::{Mutex, mpsc};
 use tokio_tungstenite::tungstenite::Message as TungsteniteMessage;
 use tokio_util::sync::CancellationToken;
@@ -54,6 +56,9 @@ impl SignalingHandler {
             let routes = self.routes.clone();
             let external_session = self.external_session.clone();
             tokio::spawn(async move {
+                // A peer left in the peer table without a route (WUMA-72)
+                // would otherwise warn on every broadcast, 10 times a second.
+                let mut no_route_warn = LogLimiter::new(Duration::from_secs(5));
                 while let Some(SignalPacket { from, to, msg }) = rx.recv().await {
                     let route_info_map = routes.lock().await;
                     if let Some(route_info) = route_info_map.get(&to) {
@@ -76,7 +81,7 @@ impl SignalingHandler {
                                 }
                             }
                         }
-                    } else {
+                    } else if no_route_warn.allow() {
                         log::warn!("No route found for client ID: {}", to);
                     }
                 }

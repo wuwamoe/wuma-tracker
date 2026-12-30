@@ -5,6 +5,7 @@ pub mod offsets;
 use crate::collector::backend::NativeError;
 use crate::collector::backend::ProcessBackend;
 use crate::collector::offsets::TrackerConfig;
+use crate::metrics::PollOutcome;
 use crate::platform::PlatformProc;
 use crate::protocol::PlayerInfo;
 
@@ -69,7 +70,18 @@ pub async fn collection_loop<B: ProcessBackend + Send + 'static>(
             // QUIRK(WUMA-64): Windows waits for offsets too, although the
             // driver backend ignores them.
             let result = match &offsets_snapshot {
-                Some(offsets) => collector.proc.poll(offsets),
+                Some(offsets) => {
+                    // Timed for the `metrics` log line (WUMA-143): atomics only.
+                    let started = std::time::Instant::now();
+                    let result = collector.proc.poll(offsets);
+                    let outcome = match &result {
+                        Ok(_) => PollOutcome::Ok,
+                        Err(NativeError::PointerChainError { .. }) => PollOutcome::Unresolved,
+                        Err(_) => PollOutcome::Failed,
+                    };
+                    crate::metrics::POLLS.record(started.elapsed(), outcome);
+                    result
+                }
                 None => Err(NativeError::PointerChainError {
                     message: "오프셋 데이터를 불러오는 중입니다...".to_string(),
                 }),
